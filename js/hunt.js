@@ -167,9 +167,16 @@
     crowd() {
       const l = this.foes; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], c = l[j], dx = c.x - a.x, dz = c.z - a.z, d = hypot(dx, dz), R = a.r + c.r + .12; if (d >= R || d < .001 || a.gone || c.gone) continue; const nx = dx / d, nz = dz / d, v = (a.vx - c.vx) * nx + (a.vz - c.vz) * nz, wild = (q) => q.st === 'fly' || q.st === 'reel', q = R - d, s = a.w + c.w; a.x -= nx * q * c.w / s; a.z -= nz * q * c.w / s; c.x += nx * q * a.w / s; c.z += nz * q * a.w / s; if (v < 3.4 || !wild(a) && !wild(c)) continue; const J = v * 1.3 * a.w * c.w / s; a.vx -= nx * J / a.w; a.vz -= nz * J / a.w; c.vx += nx * J / c.w; c.vz += nz * J / c.w; S.hit(.5, 'fist'); this.onSlam([(a.x + c.x) / 2, a.y + .9, (a.z + c.z) / 2], [0, 0], v); for (const m of [a, c]) { if (!wild(m) && m.w < 2) { this.to(m, 'reel'); m.dur = .7; } this.harm(m, 7 + round(v), '撞 '); } }
     }
+    // 震波不認人：旁邊的同伴也會被震傷、震飛。頭目只扣血，不會站不穩
+    quake(m, x, z, R, dmg) {
+      for (const q of [...this.foes]) {
+        if (q === m || q.gone || q.st === 'rise' || hypot(q.x - x, q.z - z) > R + q.r) continue; const a = atan2(q.x - x, q.z - z), dead = q.hp <= dmg;
+        this.harm(q, dmg, '自己人！'); if (dead) this.pop('自己人！', W / 2, 300, MINT, 50); if (q.gone || q.boss) continue; q.vx = sin(a) * 4 / q.w; q.vz = cos(a) * 4 / q.w; if (q.w < .8) { this.to(q, 'fly'); q.vy = 3.6; } else { this.to(q, 'reel'); q.dur = .9; }
+      }
+    }
     // 出手打到了沒：站位、方向、刀架對了沒、有沒有正在閃
     land(m, d, face) {
-      const mv = m.mv, b = this.b, x = clamp(wrap(face + PI - this.view.yaw), -.8, .8); if (mv.quake) { S.thud(); this.shake = max(this.shake, 9); this.onQuake([m.x + sin(m.yaw) * (mv.arc > 4 ? 0 : 1.7), m.y, m.z + cos(m.yaw) * (mv.arc > 4 ? 0 : 1.7)], mv.quake); } if (d > mv.reach + m.r + .3 || mv.arc < 4 && abs(wrap(face - m.yaw)) > mv.arc || this.down > 0) return;
+      const mv = m.mv, b = this.b, x = clamp(wrap(face + PI - this.view.yaw), -.8, .8); if (mv.quake) { const o = mv.arc > 4 ? 0 : 1.7, qx = m.x + sin(m.yaw) * o, qz = m.z + cos(m.yaw) * o; S.thud(); this.shake = max(this.shake, 9); this.onQuake([qx, m.y, qz], mv.quake); this.quake(m, qx, qz, mv.quake, round(mv.dmg * .6)); if (m.gone) return; } if (d > mv.reach + m.r + .3 || mv.arc < 4 && abs(wrap(face - m.yaw)) > mv.arc || this.down > 0) return;
       if (this.t - this.rolled < .34) { this.score += 10; this.flow = min(1, this.flow + .22); this.linger(.7, .28); this.pop('完美閃避 +10', W / 2, 330, CYAN, 48); S.good(); m.dur = 1.2; return this.onPerfect(m); } if (this.safe > 0) return;
       const front = abs(wrap(face + PI - b.yaw)) < 1.7, ok = front && mv.way && (this.stand(mv.way) || this.keyGuard && this.held < .4), some = front && mv.way && (this.stand('h') || this.stand('v') || this.keyGuard);
       if (ok) { this.score += 15; this.flow = min(1, this.flow + .2); this.to(m, 'reel'); m.dur = m.boss ? 1.6 : 1.25; m.shield = false; m.seam = { a: pick([0, 1, 2, 3]) * PI / 4, t: 2.4 }; m.vx = -sin(m.yaw) * 4 / m.w; m.vz = -cos(m.yaw) * 4 / m.w; S.clang(); S.hit(.9, 'iron', x); this.blow(.85, null, { dir: [0, .3], b: this.blades.R, buzz: HP.clang }); this.pop('架開！快砍', W / 2, 320, MINT, 54); return this.onParry(m); }
@@ -209,7 +216,7 @@
     // 一步一步教：先走、再砍、再閃、再擋
     hint() {
       const p = this.pads, one = !this.dual; if (this.wi === 0 && !this.wave.st) return this.b.gone < 6 ? (p ? (one ? '推搖桿走路，手把就是刀' : '左搖桿走路，右手把就是刀') : 'W A S D 走路，方向鍵砍') : '往前走，妖怪在前面'; if (this.wi === 0) return this.kills ? '橫著揮掃一排，直著劈更痛；越大力打越遠' : p ? '靠近他，用力揮！' : '方向鍵砍，按住 Shift 再按就是重砍';
-      if (this.wi === 1 && this.wave.st === 1) return this.t - this.wave.t < 6 ? (p ? '他舉手就是要打：按扳機往搖桿方向閃' : '他舉手就是要打：空白鍵閃開') : p ? '也可以把刀橫著架住，擋開就能反擊' : 'Shift 架刀，快打到時才按就能擋開反擊'; if (this.wi === 2 && this.wave.st === 1 && this.t - this.wave.t < 7) return '身上有光的，要順著那道光砍'; if (this.wi === 3 && this.wave.st === 1 && this.t - this.wave.t < 7) return p ? (one ? '按 B 丟符咒，離遠也打得到' : '左手一甩丟符咒，離遠也打得到') : '按 R 丟符咒，離遠也打得到'; const b = this.b; if (!this.foes.length && this.wave && !this.wave.st && b.sp < .5 && this.t - (this.comboT || 0) > 6) return '繼續往前走'; return '';
+      if (this.wi === 1 && this.wave.st === 1) return this.t - this.wave.t < 6 ? (p ? '他舉手就是要打：按扳機往搖桿方向閃' : '他舉手就是要打：空白鍵閃開') : p ? '也可以把刀橫著架住，擋開就能反擊' : 'Shift 架刀，快打到時才按就能擋開反擊'; if (this.wi === 2 && this.wave.st === 1 && this.t - this.wave.t < 7) return '身上有光的，要順著那道光砍'; if (this.wi === 3 && this.wave.st === 1 && this.t - this.wave.t < 7) return p ? (one ? '按 B 丟符咒，離遠也打得到' : '左手一甩丟符咒，離遠也打得到') : '按 R 丟符咒，離遠也打得到'; if (this.wi === 3 && this.wave.st === 1 && this.foes.some((m) => m.s === '👹') && this.foes.length > 1) return '引赤鬼砸地，旁邊的妖怪也會被震飛'; const b = this.b; if (!this.foes.length && this.wave && !this.wave.st && b.sp < .5 && this.t - (this.comboT || 0) > 6) return '繼續往前走'; return '';
     }
   }
   // 刀的判定、力道、卡刀、架刀和其他用刀的攤位共用一套

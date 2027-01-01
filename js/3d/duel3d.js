@@ -45,6 +45,7 @@
     // 盾擺在敵人前面多遠
     get wall() { return Math.min(this.spot.p[2] - .45, 2.9); }
     event(ev) { if (ev.type === 'swing' && !ev.from) this.bl.swing(1, ANG[ev.dir]); super.event(ev); }
+    heal() { const ok = super.heal(); if (ok) { this.sg.ring([this.ex, .05, 1], 1.2, [.35, 1, .6], .5, 1.8, true); this.sg.ring([this.ex, .9, 1.2], .8, [.35, 1, .6], .4, 1.2, true); } return ok; }
     strike(side, power, b) {
       const e = this.e, hp = e.hp, stiff = this.stiff, sharp = this.read >= 2, ult = this.meter >= 1 && this.guard, { p, h } = this.spot, sg = this.sg, at = cast(...ZONE[side], this.wall, [this.ex, 1.5]), a = b && b.s ? Math.atan2(b.s.v[1], b.s.v[0]) : ANG[side] + PI;
       super.strike(side, power, b); const v = [Math.cos(a), Math.sin(a)];

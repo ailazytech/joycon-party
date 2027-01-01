@@ -139,11 +139,12 @@
 
   // ── 百鬼塔：三面有盾、一面空。刀先碰到哪一面就算砍哪一面，所以要繞過盾、從空的那側砍進去 ──
   // 每砍中一刀就換架勢。砍到盾會彈刀，連續第二次挨反擊；連續看對，傷害從 35% 爬到 100%
+  const SIP = .2; // 喝一口珍奶回多少體力（上限的幾成）
   const STANCE = { grace: .4, stiff: .9, counter: 2, bite: .15, low: .35, full: 3 }, SIDES = ['left', 'right', 'up', 'down']; // grace：剛換架勢那一下砍錯不罰
   const ZONE = { left: [-.52, 1.38], right: [.52, 1.38], up: [0, 1.8], down: [0, .86] }, REACH = 15; // 四面的位置；刀離它 15 度內算碰到
   const MOB = ['👻', '🦝', '🐍', '🕷️', '🧟', '🦂', '🐗', '🦇', '👺', '🤡'], BOSS = ['👹', '🐲', '🦖', '🐙', '💀'];
   class Tower extends BladeGame {
-    constructor(ctx) { super(180); this.st = ctx.stats; this.hp = this.st.hp; this.f = ctx.floor; this.first = ctx.floor; this.floors = 0; this.kills = 0; this.chests = []; this.meter = 0; this.cool = 0; this.lag = this.hp; this.read = 0; this.clangs = 0; this.stiff = 0; this.next(); }
+    constructor(ctx) { super(180); this.st = ctx.stats; this.hp = this.st.hp; this.f = ctx.floor; this.first = ctx.floor; this.floors = 0; this.kills = 0; this.chests = []; this.meter = 0; this.cool = 0; this.lag = this.hp; this.read = 0; this.clangs = 0; this.stiff = 0; this.used = { ult: 0, heal: 0 }; this.next(); }
     get top() { return this.floors ? this.f - 1 : 0; }
     next() { const e = P.enemy(this.f); this.e = { ...e, max: e.hp, s: e.boss ? BOSS[(this.f / 5 - 1) % BOSS.length] : MOB[(this.f - 1) % MOB.length], hurt: 0, stun: 0, in: 0 }; this.stance(); this.tele = null; this.wait = rand(2.2, 3.2); this.dead = 0; if (e.boss) { this.pop('頭目出現！', W / 2, 260, '#ff4f6d', 70); S.bad(); this.rumbleAll(70, 1, 500); } }
     stance() { const e = this.e, d = SIDES.filter((k) => !e.gaps || !e.gaps.includes(k) || e.stun > 0).sort(() => Math.random() - .5); e.gaps = d.slice(0, e.stun > 0 ? 2 : 1); this.set = this.t; }
@@ -152,7 +153,12 @@
       if (!s.skip) s.skip = SIDES.filter((k) => b.off(...ZONE[k], NEAR, 0, s.from) < REACH); else s.skip = s.skip.filter(near); // 起手時刀本來就擺在那一面，不算砍到
       if (b.speed < 240 || b.back()) return; const k = SIDES.find((q) => !s.skip.includes(q) && near(q)); if (k) { s.done = true; this.strike(k, this.force(b, b.speed), b); }
     }
-    event(ev) { if (ev.type === 'swing' && !ev.from) this.strike(ev.dir, ev.power, null); } // 鍵盤
+    event(ev) { if (ev.type === 'heal') this.heal(); else if (ev.type === 'swing' && !ev.from) this.strike(ev.dir, ev.power, null); } // 鍵盤
+    // 集滿的氣二選一：放必殺，或喝珍奶回血。回傳有沒有喝到
+    heal() {
+      if (this.over) return false; if (this.meter < 1 || this.hp >= this.st.hp) { this.pop(this.meter < 1 ? '氣還沒集滿' : '體力是滿的', W / 2, 520, '#c9c4da', 34); return false; }
+      const d = Math.ceil(Math.min(this.st.hp - this.hp, this.st.hp * SIP)); this.meter = 0; this.hp = Math.min(this.st.hp, this.hp + d); this.used.heal++; this.pop(`🧋 體力 +${d}`, W / 2, 520, '#5cffb0', 54); S.good(); this.rumbleAll(220, .5, 180); return true;
+    }
     blocked(b) {
       if (this.t - this.set < STANCE.grace) return; // 盾正在移動：砍到只是沒用
       this.stiff = STANCE.stiff; this.read = 0; this.combo = 0; S.clang(); this.blow(.2 + this.cutK * .7, 'iron', { b, buzz: HAPTICS.clang }); if (b) this.bite(b, b.d, .16);
@@ -163,7 +169,7 @@
       const ult = this.meter >= 1 && this.guard, sharp = Math.min(1, this.read / STANCE.full), crit = Math.random() * 100 < this.st.crit;
       let d = this.st.atk * (.62 + power * .82) * 1.5 * (STANCE.low + (1 - STANCE.low) * sharp); if (crit) d *= 2; if (e.stun > 0) d *= 1.4; if (ult) d *= 4; d = Math.max(1, Math.round(d));
       e.hp -= d; e.hurt = .18; this.score += Math.round(d / 5) + 5; this.hp = Math.min(this.st.hp, this.hp + d * this.st.steal / 100); const k = clamp(power * .8 + sharp * .2, 0, 1), way = b && b.s ? b.s.v : { left: [1, 0], right: [-1, 0], up: [0, -1], down: [0, 1] }[side]; if (b) this.bite(b, b.d, .03 + .08 * k);
-      if (ult) { this.meter = 0; this.shake = 30; this.pop('必殺・百鬼斬！', W / 2, 200, '#ffe45c', 66); S.end(); this.freeze(.1); this.rumbleAll(160, 1, 450); } else { this.meter = Math.min(1, this.meter + .13); this.blow(k, 'fist', { dir: way, x: ZONE[side][0], b, buzz: HAPTICS.cut }); }
+      if (ult) { this.used.ult++; this.meter = 0; this.shake = 30; this.pop('必殺・百鬼斬！', W / 2, 200, '#ffe45c', 66); S.end(); this.freeze(.1); this.rumbleAll(160, 1, 450); } else { this.meter = Math.min(1, this.meter + .13); this.blow(k, 'fist', { dir: way, x: ZONE[side][0], b, buzz: HAPTICS.cut }); }
       this.pop(heavy(power, `${crit ? '暴擊 ' : sharp === 1 ? '看穿 ' : ''}${d}`), W / 2 + rand(-120, 120), 330 + rand(-50, 40), crit ? '#ff9d3c' : GRADE[grade(power)], ult ? 80 : 30 + 24 * power + 12 * Math.max(sharp, crit ? 1 : 0));
       S.cut(k, ZONE[side][0]); this.combo++; if (e.stun <= 0) this.read++; // 破防時亂砍不算看對
       if (e.hp <= 0) this.kill(); else this.stance();
@@ -177,7 +183,7 @@
     update(dt, input) {
       if (this.over) { this.over -= dt; if (this.over <= 0) this.time = 0; this.over = Math.max(.001, this.over); return; }
       this.cool -= dt; this.flash = Math.max(0, (this.flash || 0) - dt); this.lag += (this.hp - this.lag) * dt * 4;
-      const g = input.guard, e = this.e; if (g && !this.guard) this.gAt = this.t; this.guard = g; this.dodge = input.dodge; this.stiff -= dt; e.in += dt; e.hurt -= dt; const broken = e.stun > 0; e.stun -= dt; if (broken && e.stun <= 0) this.stance(); this.swords(input.hands);
+      this.pads = input.pads; const g = input.guard, e = this.e; if (g && !this.guard) this.gAt = this.t; this.guard = g; this.dodge = input.dodge; this.stiff -= dt; e.in += dt; e.hurt -= dt; const broken = e.stun > 0; e.stun -= dt; if (broken && e.stun <= 0) this.stance(); this.swords(input.hands);
       if (this.dead) { if ((this.dead += dt) > 1.1) this.next(); return; }
       if (this.tele) {
         const q = this.tele; q.t += dt; q.ok = q.k === 'block' && this.stand(q.need); if (q.t < q.life) return; const k = q.k; this.tele = null; this.wait = rand(2, 3.4) * (e.boss ? .75 : 1);
@@ -192,7 +198,7 @@
       if (this.read && !(e.stun > 0)) for (let i = 0; i < STANCE.full; i++) { c.fillStyle = i < this.read ? '#ffe45c' : 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(W / 2 + (i - 1) * 30, 150, 9, 0, 7); c.fill(); }
       if (tk === 'block') text(c, q.ok ? '擺好了，撐住！' : POSE[q.need], W / 2, 600, 46, q.ok ? '#5cffb0' : '#ffb13c'); else if (tk) text(c, tk > 0 ? '往右傾閃開！' : '往左傾閃開！', W / 2, 600, 46, '#5cffb0'); else if (this.stiff > 0) text(c, '刀被彈開', W / 2, 608, 36, '#ffb13c'); else if (this.t < 9) text(c, '繞過盾，從空的那一面砍進去！', W / 2, 608, 36);
       bar(c, 40, 640, 420, 36, this.lag / this.st.hp, '#ffb3b3'); if (this.hp > 0) box(c, 43, 643, Math.max(30, 414 * this.hp / this.st.hp), 30, 15, this.hp / this.st.hp < .3 ? '#ff3c5a' : '#5cffb0'); text(c, `❤ ${Math.ceil(this.hp)}／${this.st.hp}`, 250, 658, 24);
-      bar(c, W - 460, 640, 420, 36, this.meter, this.meter >= 1 ? '#ffe45c' : '#c78bff'); text(c, this.meter >= 1 ? '按住扳機揮砍＝必殺！' : '必殺', W - 250, 658, 24); text(c, `第 ${this.dead ? this.f - 1 : this.f} 層　⚔️${this.st.atk}　🎁${this.chests.length}`, W / 2, 658, 28, '#ffe45c');
+      bar(c, W - 460, 640, 420, 36, this.meter, this.meter >= 1 ? '#ffe45c' : '#c78bff'); text(c, this.meter < 1 ? '集氣' : (this.pads ? '扳機＋揮砍＝必殺' : 'Shift＋砍＝必殺') + (this.hp < this.st.hp ? (this.pads ? '　A／→＝回血' : '　H＝回血') : ''), W - 250, 658, 22); text(c, `第 ${this.dead ? this.f - 1 : this.f} 層　⚔️${this.st.atk}　🎁${this.chests.length}`, W / 2, 658, 28, '#ffe45c');
       if (this.flash) { c.fillStyle = `rgba(255,30,60,${this.flash})`; c.fillRect(-40, -40, W + 80, H + 80); }
     }
   }

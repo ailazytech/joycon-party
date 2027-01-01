@@ -166,7 +166,8 @@
   function mark(from) { Log.add('mark', { n: from ? from.n : -1, screen, game: game ? id : null }); if (screen === 'play') game.pop('📌 已標記', 640, 160, '#7df9ff', 30); else msg('📌 已在紀錄裡標記'); }
   let stir = 0; for (const k of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(k, () => { stir = performance.now(); }, { passive: true }); // 最後一次有人操作
   function onEvent(e) { stir = performance.now();
-    if (screen === 'lab') return; if (e.type === 'button' && !(screen === 'play' && game.buttons)) return;
+    if (screen === 'lab') return; if (e.type === 'button' && e.down && (e.name === 'A' || e.name === 'right') && screen === 'play' && Games[id].tower) e = { type: 'heal', from: e.from }; // confirm 事件連扳機也算，所以要看是哪一顆
+    if (e.type === 'button' && !(screen === 'play' && game.buttons)) return;
     { const { from, pad, type, ...d } = e; Log.add('e', { n: from ? from.n : -1, type, ...d }); }
     if (e.type === 'mark') return mark(e.from);
     if (screen === 'setup') return setupEvent(e);
@@ -203,6 +204,7 @@
     if (screen === 'play') {
       if (game.buttons) return onEvent({ type: 'key', code: e.code, down: true });
       const arm = { KeyQ: ['L', 1], KeyA: ['L', 0], KeyZ: ['L', -1], KeyE: ['R', 1], KeyD: ['R', 0], KeyC: ['R', -1] }[e.code]; if (arm && id === 'pose') { armKeys[arm[0]] = arm[1]; return; }
+      if (e.code === 'KeyH' && Games[id].tower) onEvent({ type: 'heal' });
       if (e.code === 'KeyR') onEvent({ type: 'reload' }); if (e.code === 'KeyW' && !Games[id].walk) onEvent({ type: 'jump' });
       if (e.code === 'KeyC') onEvent({ type: 'recenter' });
       if (ARROW[e.code]) onEvent({ type: 'swing', dir: ARROW[e.code], power: (id === 'tennis' || Games[id].walk) && input.guard ? .9 : .5 }); // 網球、獵妖行按住 Shift＝大力
@@ -244,7 +246,7 @@
   // 分數從 0 跳上去
   function tally(s) { const t0 = performance.now(), step = () => { const k = still.matches ? 1 : Math.min(1, (performance.now() - t0) / 700); $('score').textContent = `${Math.round(s * (1 - (1 - k) ** 3))} 分`; if (k < 1 && over === at) requestAnimationFrame(step); }, at = over; step(); }
   function finish() {
-    const old = store.get(id), s = game.score; over = performance.now(); Log.add('end', { id, score: s }); if (s > old) store.set(id, s);
+    const old = store.get(id), s = game.score; over = performance.now(); Log.add('end', { id, score: s, ...game.used }); if (s > old) store.set(id, s);
     $('oname').textContent = `${Games[id].icon} ${Games[id].name}`; tally(s); $('best').textContent = s > old ? '🎉 新紀錄！' : `最高紀錄 ${old} 分`; if (game.note) $('best').textContent += '　' + game.note;
     S.end(); if (active) active.rumble(200, .7, 300);
     const run = { id, score: s, par: Games[id].par, kills: game.kills || 0, steps: Math.max(0, ...used().map((p) => p.steps || 0)) }; if (Games[id].tower) Object.assign(run, { floors: game.floors, top: game.top, chests: game.chests, foe: game.hp <= 0 ? { f: game.f, k: game.e.hp / game.e.max } : null });

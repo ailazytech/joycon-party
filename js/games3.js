@@ -85,6 +85,6 @@
     hoops: { make: () => new Hoops(), icon: '🏀', name: '投籃機', move: '拋', leak: .04, how: '先指著籃框，再往前拋；左右看你指哪、遠近看力道', keys: '滑鼠指方向，按住空白鍵集氣、放開投籃', par: 500 },
   });
   const rest = { ...root.Games }; for (const k in rest) delete root.Games[k];
-  Object.assign(root.Games, { tower: { swing: true, make: (ctx) => new root.Kit.Tower(ctx), tower: true, icon: '🏯', name: '百鬼塔', move: '練功主線', leak: .04, how: '三面有盾、一面空，刀要從空的那側砍進去；他出刀就把刀橫著或豎著架開，傾斜閃避；集滿氣二選一：按住扳機揮砍放必殺，或按 A／→ 喝珍奶回血', keys: '滑鼠揮刀 · 方向鍵砍 · 按住 ← → 閃 · Shift 格擋／必殺 · H 回血', par: 300 } }, rest);
+  Object.assign(root.Games, { tower: { swing: true, make: (ctx) => new root.Kit.Tower(ctx), tower: true, icon: '🏯', name: '百鬼塔', move: '練功主線', leak: .04, how: '三面有盾、一面空，刀要從空的那側砍進去；他出刀就把刀橫著或豎著架開，傾斜閃避；集滿氣二選一：按住扳機揮砍放必殺，或按 A／→ 喝珍奶回血。途中會停下來選加持', keys: '滑鼠揮刀 · 方向鍵砍 · 按住 ← → 閃 · Shift 格擋／必殺 · H 回血 · 1 2 3 選加持', par: 300 } }, rest);
   const PAR = { ride: 850, slice: 1800, mole: 2100, tennis: 450, bowl: 550, samurai: 1000 }; for (const k in PAR) root.Games[k].par = PAR[k];
 })(window);

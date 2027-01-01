@@ -47,7 +47,7 @@
     event(ev) { if (ev.type === 'swing' && !ev.from) this.bl.swing(1, ANG[ev.dir]); super.event(ev); }
     heal() { const ok = super.heal(); if (ok) { this.sg.ring([this.ex, .05, 1], 1.2, [.35, 1, .6], .5, 1.8, true); this.sg.ring([this.ex, .9, 1.2], .8, [.35, 1, .6], .4, 1.2, true); } return ok; }
     strike(side, power, b) {
-      const e = this.e, hp = e.hp, stiff = this.stiff, sharp = this.read >= 2, ult = this.meter >= 1 && this.guard, { p, h } = this.spot, sg = this.sg, at = cast(...ZONE[side], this.wall, [this.ex, 1.5]), a = b && b.s ? Math.atan2(b.s.v[1], b.s.v[0]) : ANG[side] + PI;
+      const e = this.e, hp = e.hp, stiff = this.stiff, sharp = this.read >= 2, ult = this.ready && this.guard, { p, h } = this.spot, sg = this.sg, at = cast(...ZONE[side], this.wall, [this.ex, 1.5]), a = b && b.s ? Math.atan2(b.s.v[1], b.s.v[0]) : ANG[side] + PI;
       super.strike(side, power, b); const v = [Math.cos(a), Math.sin(a)];
       if (this.stiff > 0 && stiff <= 0) { this.knock = { side, t: 0 }; sg.flare(at, .9, AMBER, .25, 2.4); sg.ring(at, .7, AMBER, .3, 1.6); sg.sparks(at, 140, [1, .7, .3], { speed: 7, dir: [-v[0], -v[1] + .3, -1] }); sg.kick = [-v[0] * .05, -v[1] * .05]; return; }
       if (e.hp >= hp) return; const f = clamp(power * .8 + (sharp ? .2 : 0), 0, 1); this.reel = { v, k: f, t: 0 }; const q = mix(at, [p[0], h * .58, p[2] - .45], .55), c = ult ? GOLD : sharp ? [1, .75, .25] : rgb(look().trail); cutFx(sg, q, a, h * .55, c, ult ? 1 : f); if (f >= HEAVY && !ult) sg.sever(q, a, .3 + .3 * f);
@@ -73,12 +73,13 @@
         const stun = e.stun > 0, tint = K.yokai(e.s, stun ? [p[0] + Math.sin(t * 22) * .04, p[1], p[2]] : p, h, t, { hit: e.hurt > 0 ? .5 : 0, heat: e.boss ? 1 - e.hp / e.max : 0, atk: tk ? k : 0, run: i > .02 ? 1 : 0, fade: clamp(i * 1.5 - .5, 0, 1), seed: this.f * .37 % 1, yaw: Math.sin(t * 1.3) * .12 }), q = p[2] - h * .5, B = e.boss ? 2.6 : e.s === '👻' ? .45 : 1;
         G.light([p[0] - .5, h * .9, q], [p[0] + .5, h * .9, q], [2.6 * B, 2 * B, 1.7 * B], 3.4 * B, 0, 0); G.light([p[0], .4, p[2] + .8], [p[0], h * .8, p[2] + .8], tint.map((v) => v * 5 * B), 4, 0, .7);
         if (e.boss && Math.random() < dt * 50) G.emit(1, [p[0] + rand(-1, 1), .2, p[2]], { dir: [0, 1, 0], spread: .3, speed: 2.2, life: 1.2, size: .02, color: [6, 2, .5], g: -1 });
+        if (this.burn && Math.random() < dt * 60) G.emit(1, [p[0] + rand(-.35, .35) * B, rand(.3, h), p[2] - .4], { dir: [0, 1, 0], spread: .4, speed: 1.6, life: .7, size: .03, color: [8, 2.6, .4], g: -1 }); // 燈油：身上著火
         if (stun) for (let j = 0; j < 4; j++) { const a = t * 4 + j * PI / 2; G.draw('glow', mat(p[0] + Math.cos(a) * .4, h + .22, p[2] + Math.sin(a) * .4, 0, 0, 0, .07), { tint: [1, .8, .2], glow: 1.4, ray: 0 }); }
         this.guards(t, dt);
         if (tk) { const w = typeof tk === 'number', col = tk === 'block' ? AMBER : [1, .07, .06], a = .3 + k * .5; G.fx(5, [p[0] + (w ? -tk * .5 : 0), h * .72, p[2] - .55], [.5 + k * .5, 0, 0], [0, .5 + k * .5, 0], col, .2, 1.6 * k, 0); if (w) for (let j = 0; j < 3; j++) G.fx(1, [-tk * .55 - tk * j * .12, .05, 1.8 + j * .35], [1.1, 0, 0], [0, 0, .55], col, .35 + .1 * Math.sin(t * 16 + j), 1.6 * a, 0); }
       }
       if (tk === 'block') { const v = this.tele.need === 'h', q = [p[0], h * (v ? .95 : .62), p[2] - .7]; G.fx(0, q, v ? [0, 1 + k, 0] : [1 + k, 0, 0], v ? [.5, 0, 0] : [0, .5, 0], [1, .12, .06], .3, .8 + 2 * k, .3); } // 他的刀會怎麼來：直劈或橫掃
-      this.bl.draw(sg, t, dt, this, { x: X, need: tk === 'block' && this.tele.need, ok: this.tele && this.tele.ok, energy: this.meter >= 1 ? 1 : this.meter * .4 });
+      this.bl.draw(sg, t, dt, this, { x: X, need: tk === 'block' && this.tele.need, ok: this.tele && this.tele.ok, energy: this.ready ? 1 : this.meter * .4 });
       K.world('hell', this.way, t); sg.end({ ...cam, roll: -X * .07, zoom: 1 - k * .04, scroll: this.way, moved, blur: run > .3 ? (run - .3) * .03 : 0, vignette: .85 + (this.hp / this.st.hp < .3 ? .5 + .2 * Math.sin(t * 6) : 0), energy: this.meter }, this.shake, moved);
       if (typeof tk === 'number') { const g = c.createLinearGradient(tk > 0 ? 0 : W, 0, tk > 0 ? W * .7 : W * .3, 0); g.addColorStop(0, `rgba(255,30,50,${.2 + k * .35})`); g.addColorStop(1, 'rgba(255,30,50,0)'); c.fillStyle = g; c.fillRect(-40, -40, W + 80, H + 80); }
       const d = this.dodge; this.dodge = 0; this.hud(c); this.dodge = d;

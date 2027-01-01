@@ -143,20 +143,41 @@
   const STANCE = { grace: .4, stiff: .9, counter: 2, bite: .15, low: .35, full: 3 }, SIDES = ['left', 'right', 'up', 'down']; // grace：剛換架勢那一下砍錯不罰
   const ZONE = { left: [-.52, 1.38], right: [.52, 1.38], up: [0, 1.8], down: [0, .86] }, REACH = 15; // 四面的位置；刀離它 15 度內算碰到
   const MOB = ['👻', '🦝', '🐍', '🕷️', '🧟', '🦂', '🐗', '🦇', '👺', '🤡'], BOSS = ['👹', '🐲', '🦖', '🐙', '💀'];
+  const REST = { every: 2, lock: 3, boss: 8, first: 1, wait: 25 }; // 每打倒幾隻選一次加持；停幾秒才能選（一般、頭目後、出發前）；多久沒選就自動選中間
   class Tower extends BladeGame {
-    constructor(ctx) { super(180); this.st = ctx.stats; this.hp = this.st.hp; this.f = ctx.floor; this.first = ctx.floor; this.floors = 0; this.kills = 0; this.chests = []; this.meter = 0; this.cool = 0; this.lag = this.hp; this.read = 0; this.clangs = 0; this.stiff = 0; this.used = { ult: 0, heal: 0 }; this.next(); }
+    constructor(ctx) { super(180); this.st = { ...ctx.stats }; this.own = []; this.since = 0; this.riposte = -9; this.swift = false; this.burn = null; this.begun = 0; this.hp = this.st.hp; this.f = ctx.floor; this.first = ctx.floor; this.floors = 0; this.kills = 0; this.chests = []; this.meter = 0; this.cool = 0; this.lag = this.hp; this.read = 0; this.clangs = 0; this.stiff = 0; this.used = { ult: 0, heal: 0 }; this.next(); this.dead = .01; this.pause(true); }
     get top() { return this.floors ? this.f - 1 : 0; }
+    has(k) { return this.own.includes(k); }
+    get need() { return this.has('haste') ? .7 : 1; } // 集多少氣才能放必殺、喝珍奶
+    get ready() { return this.meter >= this.need; }
+
+    // ── 選加持：這段時間 dead 保持大於 0，所以砍不到、他也不會出招 ──
+    pause(first) { const boss = !first && this.e.boss; this.since = 0; this.sels = {}; this.rest = { cards: root.Boon.draw(this.own, { hp: this.hp / this.st.hp, first }), t: 0, lock: first ? REST.first : boss ? REST.boss : REST.lock, first, boss, sel: 1 }; if (!first) S.good(); }
+    resting(dt, input) {
+      const r = this.rest; this.time += dt; this.guard = false; this.dodge = 0; r.t += dt; // tick() 剛扣掉的時間補回來
+      for (const h of input.hands || []) if ((!h.pad || h.pad.motion.speed < 90) && Math.abs(h.d.y) < .8) { const a = Math.atan2(h.d.x, h.d.z) * DEG, k = a < -10 ? 0 : a > 10 ? 2 : 1; if (this.sels[h.hand] !== k) { this.sels[h.hand] = k; r.sel = k; } } // 揮的時候不換，劈下去手會歪
+      this.swords(input.hands); if (this.rest && r.t >= REST.wait) this.take(Math.min(1, r.cards.length - 1));
+    }
+    take(i) {
+      const r = this.rest, k = r.cards[i]; if (r.t < r.lock || !k) return; const b = root.Boon.BOONS[k], st = this.st;
+      if (k === 'snack') this.hp = Math.min(st.hp, this.hp + Math.ceil(st.hp * .4)); else this.own.push(k); if (k === 'haste') { st.hp = Math.round(st.hp * .8); this.hp = Math.min(this.hp, st.hp); }
+      this.rest = null; this.dials = {}; if (r.first) this.begun = this.t; this.pop(`${b.icon} ${b.name}`, W / 2, 330, '#ffe45c', 60); S.end(); this.rumbleAll(220, .6, 160); this.next();
+    }
     next() { const e = P.enemy(this.f); this.e = { ...e, max: e.hp, s: e.boss ? BOSS[(this.f / 5 - 1) % BOSS.length] : MOB[(this.f - 1) % MOB.length], hurt: 0, stun: 0, in: 0 }; this.stance(); this.tele = null; this.wait = rand(2.2, 3.2); this.dead = 0; if (e.boss) { this.pop('頭目出現！', W / 2, 260, '#ff4f6d', 70); S.bad(); this.rumbleAll(70, 1, 500); } }
     stance() { const e = this.e, d = SIDES.filter((k) => !e.gaps || !e.gaps.includes(k) || e.stun > 0).sort(() => Math.random() - .5); e.gaps = d.slice(0, e.stun > 0 ? 2 : 1); this.set = this.t; }
     touch(b, t, end, steps) {
-      const s = b.s; if (!s || s.done) return; const near = (k) => b.off(...ZONE[k], NEAR, steps) < REACH;
+      const s = b.s; if (!s || s.done) return; if (this.rest) { if (b.pad && b.speed > 300 && s.v0[1] < -.62) { s.done = true; this.take(this.sels[b.hand] ?? 1); } return; } // 往下劈＝選
+      const near = (k) => b.off(...ZONE[k], NEAR, steps) < REACH;
       if (!s.skip) s.skip = SIDES.filter((k) => b.off(...ZONE[k], NEAR, 0, s.from) < REACH); else s.skip = s.skip.filter(near); // 起手時刀本來就擺在那一面，不算砍到
       if (b.speed < 240 || b.back()) return; const k = SIDES.find((q) => !s.skip.includes(q) && near(q)); if (k) { s.done = true; this.strike(k, this.force(b, b.speed), b); }
     }
-    event(ev) { if (ev.type === 'heal') this.heal(); else if (ev.type === 'swing' && !ev.from) this.strike(ev.dir, ev.power, null); } // 鍵盤
+    event(ev) {
+      if (this.rest) { if (ev.type === 'hit' && !ev.from) this.take(ev.lane + 1); else if (ev.type === 'trigger' || ev.type === 'heal' && ev.from) this.take(this.sels[ev.from ? ev.from.hand : 'R'] ?? 1); return; } // 鍵盤 1、2、3 送來的是 hit；手把按 A 也算確定
+      if (ev.type === 'heal') this.heal(); else if (ev.type === 'swing' && !ev.from) this.strike(ev.dir, ev.power, null); // 鍵盤
+    }
     // 集滿的氣二選一：放必殺，或喝珍奶回血。回傳有沒有喝到
     heal() {
-      if (this.over) return false; if (this.meter < 1 || this.hp >= this.st.hp) { this.pop(this.meter < 1 ? '氣還沒集滿' : '體力是滿的', W / 2, 520, '#c9c4da', 34); return false; }
+      if (this.over) return false; if (!this.ready || this.hp >= this.st.hp) { this.pop(!this.ready ? '氣還沒集滿' : '體力是滿的', W / 2, 520, '#c9c4da', 34); return false; }
       const d = Math.ceil(Math.min(this.st.hp - this.hp, this.st.hp * SIP)); this.meter = 0; this.hp = Math.min(this.st.hp, this.hp + d); this.used.heal++; this.pop(`🧋 體力 +${d}`, W / 2, 520, '#5cffb0', 54); S.good(); this.rumbleAll(220, .5, 180); return true;
     }
     blocked(b) {
@@ -166,16 +187,17 @@
     }
     strike(side, power, b) {
       const e = this.e; if (this.over || this.stiff > 0 || this.cool > 0 || this.dead || e.in < .5) return; this.cutK = power; if (!e.gaps.includes(side)) return this.blocked(b); this.cool = .26; this.clangs = 0;
-      const ult = this.meter >= 1 && this.guard, sharp = Math.min(1, this.read / STANCE.full), crit = Math.random() * 100 < this.st.crit;
-      let d = this.st.atk * (.62 + power * .82) * 1.5 * (STANCE.low + (1 - STANCE.low) * sharp); if (crit) d *= 2; if (e.stun > 0) d *= 1.4; if (ult) d *= 4; d = Math.max(1, Math.round(d));
+      const ult = this.ready && this.guard, sharp = Math.min(1, this.read / STANCE.full), crit = this.t < this.riposte || Math.random() * 100 < this.st.crit;
+      let d = this.st.atk * (.62 + power * .82) * 1.5 * (STANCE.low + (1 - STANCE.low) * sharp); if (crit) d *= 2; if (e.stun > 0) d *= 1.4; if (ult) d *= 4; if (this.swift) d *= 2; if (this.burn && this.has('lion')) d *= 1.4; d = Math.max(1, Math.round(d)); this.riposte = -9; this.swift = false;
+      if (crit && this.has('oil')) this.burn = { d: Math.max(d * .05, this.burn ? this.burn.d : 0), n: 6, t: .5, r: 0 }; // 每半秒燒一次，共六次＝三成；r＝取整數剩下的零頭，留到下一次
       e.hp -= d; e.hurt = .18; this.score += Math.round(d / 5) + 5; this.hp = Math.min(this.st.hp, this.hp + d * this.st.steal / 100); const k = clamp(power * .8 + sharp * .2, 0, 1), way = b && b.s ? b.s.v : { left: [1, 0], right: [-1, 0], up: [0, -1], down: [0, 1] }[side]; if (b) this.bite(b, b.d, .03 + .08 * k);
-      if (ult) { this.used.ult++; this.meter = 0; this.shake = 30; this.pop('必殺・百鬼斬！', W / 2, 200, '#ffe45c', 66); S.end(); this.freeze(.1); this.rumbleAll(160, 1, 450); } else { this.meter = Math.min(1, this.meter + .13); this.blow(k, 'fist', { dir: way, x: ZONE[side][0], b, buzz: HAPTICS.cut }); }
+      if (ult) { this.used.ult++; this.meter = 0; this.shake = 30; this.pop('必殺・百鬼斬！', W / 2, 200, '#ffe45c', 66); S.end(); this.freeze(.1); this.rumbleAll(160, 1, 450); } else { this.meter = Math.min(1, this.meter + .13 * (sharp === 1 && this.has('chain') ? 1.5 : 1)); this.blow(k, 'fist', { dir: way, x: ZONE[side][0], b, buzz: HAPTICS.cut }); }
       this.pop(heavy(power, `${crit ? '暴擊 ' : sharp === 1 ? '看穿 ' : ''}${d}`), W / 2 + rand(-120, 120), 330 + rand(-50, 40), crit ? '#ff9d3c' : GRADE[grade(power)], ult ? 80 : 30 + 24 * power + 12 * Math.max(sharp, crit ? 1 : 0));
       S.cut(k, ZONE[side][0]); this.combo++; if (e.stun <= 0) this.read++; // 破防時亂砍不算看對
       if (e.hp <= 0) this.kill(); else this.stance();
     }
     kill() {
-      const e = this.e; this.dead = .01; this.floors++; this.kills++; this.score += 50 + this.f * 5; this.tele = null; this.hp = Math.min(this.st.hp, this.hp + this.st.hp * .2);
+      const e = this.e; this.dead = .01; this.burn = null; this.since++; this.floors++; this.kills++; this.score += 50 + this.f * 5; this.tele = null; this.hp = Math.min(this.st.hp, this.hp + this.st.hp * .2);
       const luck = 1 + this.st.luck / 100; if (e.boss || Math.random() < .35 * luck) { this.chests.push({ ilvl: this.f, min: e.boss ? 2 : 0 }); this.pop(e.boss ? '🎁 頭目寶箱！' : '🎁 掉寶了！', W / 2, 450, '#ffe45c', 50); }
       S.end(); this.rumbleAll(200, .8, 250); this.f++;
     }
@@ -183,23 +205,33 @@
     update(dt, input) {
       if (this.over) { this.over -= dt; if (this.over <= 0) this.time = 0; this.over = Math.max(.001, this.over); return; }
       this.cool -= dt; this.flash = Math.max(0, (this.flash || 0) - dt); this.lag += (this.hp - this.lag) * dt * 4;
-      this.pads = input.pads; const g = input.guard, e = this.e; if (g && !this.guard) this.gAt = this.t; this.guard = g; this.dodge = input.dodge; this.stiff -= dt; e.in += dt; e.hurt -= dt; const broken = e.stun > 0; e.stun -= dt; if (broken && e.stun <= 0) this.stance(); this.swords(input.hands);
-      if (this.dead) { if ((this.dead += dt) > 1.1) this.next(); return; }
+      this.pads = input.pads; if (this.rest) return this.resting(dt, input);
+      const g = input.guard, e = this.e; if (g && !this.guard) this.gAt = this.t; this.guard = g; this.dodge = input.dodge; this.stiff -= dt; e.in += dt; e.hurt -= dt; const broken = e.stun > 0; e.stun -= dt; if (broken && e.stun <= 0) this.stance(); this.swords(input.hands);
+      if (this.dead) { if ((this.dead += dt) > 1.1) { if (e.boss || this.since >= REST.every) this.pause(); else this.next(); } return; }
+      const f = this.burn; if (f && (f.t -= dt) <= 0) { const w = f.d * (this.has('lion') ? 1.4 : 1) + f.r, d = Math.round(w); f.r = w - d; f.t += .5; if (--f.n <= 0) this.burn = null; e.hp -= d; e.hurt = .1; this.score += Math.round(d / 5); this.pop(`🔥${d}`, W / 2 + 150, 300, '#ff9d3c', 28, f); if (e.hp <= 0) return this.kill(); }
       if (this.tele) {
         const q = this.tele; q.t += dt; q.ok = q.k === 'block' && this.stand(q.need); if (q.t < q.life) return; const k = q.k; this.tele = null; this.wait = rand(2, 3.4) * (e.boss ? .75 : 1);
         if (k === 'block') { // 刀架對方向＝架開破防；只按扳機＝擋掉大半
-          if (q.ok || !input.pads && g && this.t - this.gAt < .45) { e.stun = 2.5; this.stance(); this.meter = Math.min(1, this.meter + .3); this.score += 30; this.pop('架開了！破防', W / 2, 480, '#ffe45c', 52); S.clang(); S.good(); this.rumbleAll(250, 1, 120); } else this.hurt(g ? Math.ceil(e.atk * .25) : e.atk); }
-        else if (this.dodge === k) { this.meter = Math.min(1, this.meter + .15); this.score += 20; this.pop('閃過！', W / 2 + k * 260, 520, '#7df9ff', 50); S.good(); } else this.hurt(e.atk);
+          if (q.ok || !input.pads && g && this.t - this.gAt < .45) { e.stun = this.has('crack') ? 3.5 : 2.5; if (this.has('riposte')) this.riposte = this.t + 3; this.stance(); this.meter = Math.min(1, this.meter + .3); this.score += 30; this.pop('架開了！破防', W / 2, 480, '#ffe45c', 52); S.clang(); S.good(); this.rumbleAll(250, 1, 120); } else this.hurt(g ? Math.ceil(e.atk * .25) : e.atk); }
+        else if (this.dodge === k) { this.swift = this.has('swift'); this.meter = Math.min(1, this.meter + .15); this.score += 20; this.pop('閃過！', W / 2 + k * 260, 520, '#7df9ff', 50); S.good(); } else this.hurt(e.atk);
       } else if (e.stun <= 0 && (this.wait -= dt) <= 0) { this.tele = { k: pick(['block', -1, 1]), need: pick(['h', 'v']), t: 0, life: Math.max(1.1, 1.6 - this.f * .012) }; S.tone(330, .15, { to: 220 }); this.rumbleAll(100, .4, 80); }
     }
     hud(c) { // 血條與提示。盾和空檔是場景裡的實物，不畫在這裡
       const { box, bar } = root.Kit, e = this.e, q = this.tele, tk = q && q.k;
       if (!this.dead) { bar(c, W / 2 - 250, 96, 500, 30, e.hp / e.max, e.boss ? '#ff3c5a' : '#ff9d3c'); text(c, `${Math.max(0, e.hp)}`, W / 2, 111, 22); if (e.stun > 0) text(c, '破防！快砍', W / 2, 190, 40, '#ffe45c'); }
-      if (this.read && !(e.stun > 0)) for (let i = 0; i < STANCE.full; i++) { c.fillStyle = i < this.read ? '#ffe45c' : 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(W / 2 + (i - 1) * 30, 150, 9, 0, 7); c.fill(); }
-      if (tk === 'block') text(c, q.ok ? '擺好了，撐住！' : POSE[q.need], W / 2, 600, 46, q.ok ? '#5cffb0' : '#ffb13c'); else if (tk) text(c, tk > 0 ? '往右傾閃開！' : '往左傾閃開！', W / 2, 600, 46, '#5cffb0'); else if (this.stiff > 0) text(c, '刀被彈開', W / 2, 608, 36, '#ffb13c'); else if (this.t < 9) text(c, '繞過盾，從空的那一面砍進去！', W / 2, 608, 36);
+      if (this.read && !this.rest && !(e.stun > 0)) for (let i = 0; i < STANCE.full; i++) { c.fillStyle = i < this.read ? '#ffe45c' : 'rgba(0,0,0,.5)'; c.beginPath(); c.arc(W / 2 + (i - 1) * 30, 150, 9, 0, 7); c.fill(); }
+      if (tk === 'block') text(c, q.ok ? '擺好了，撐住！' : POSE[q.need], W / 2, 600, 46, q.ok ? '#5cffb0' : '#ffb13c'); else if (tk) text(c, tk > 0 ? '往右傾閃開！' : '往左傾閃開！', W / 2, 600, 46, '#5cffb0'); else if (this.stiff > 0) text(c, '刀被彈開', W / 2, 608, 36, '#ffb13c'); else if (!this.rest && this.t - this.begun < 9) text(c, '繞過盾，從空的那一面砍進去！', W / 2, 608, 36);
       bar(c, 40, 640, 420, 36, this.lag / this.st.hp, '#ffb3b3'); if (this.hp > 0) box(c, 43, 643, Math.max(30, 414 * this.hp / this.st.hp), 30, 15, this.hp / this.st.hp < .3 ? '#ff3c5a' : '#5cffb0'); text(c, `❤ ${Math.ceil(this.hp)}／${this.st.hp}`, 250, 658, 24);
-      bar(c, W - 460, 640, 420, 36, this.meter, this.meter >= 1 ? '#ffe45c' : '#c78bff'); text(c, this.meter < 1 ? '集氣' : (this.pads ? '扳機＋揮砍＝必殺' : 'Shift＋砍＝必殺') + (this.hp < this.st.hp ? (this.pads ? '　A／→＝回血' : '　H＝回血') : ''), W - 250, 658, 22); text(c, `第 ${this.dead ? this.f - 1 : this.f} 層　⚔️${this.st.atk}　🎁${this.chests.length}`, W / 2, 658, 28, '#ffe45c');
+      bar(c, W - 460, 640, 420, 36, Math.min(1, this.meter / this.need), this.ready ? '#ffe45c' : '#c78bff'); text(c, !this.ready ? '集氣' : (this.pads ? '扳機＋揮砍＝必殺' : 'Shift＋砍＝必殺') + (this.hp < this.st.hp ? (this.pads ? '　A／→＝回血' : '　H＝回血') : ''), W - 250, 658, 22); text(c, `第 ${this.dead && this.floors ? this.f - 1 : this.f} 層　⚔️${this.st.atk}　🎁${this.chests.length}`, W / 2, 658, 28, '#ffe45c');
+      this.own.forEach((k, i) => root.Kit.emoji(c, root.Boon.BOONS[k].icon, 62 + i * 46, 610, 34));
       if (this.flash) { c.fillStyle = `rgba(255,30,60,${this.flash})`; c.fillRect(-40, -40, W + 80, H + 80); }
+      if (this.rest) this.deck(c);
+    }
+    deck(c) { // 三張加持牌
+      const { box, emoji } = root.Kit, r = this.rest, left = r.lock - r.t, n = r.cards.length; c.fillStyle = 'rgba(8,4,24,.55)'; c.fillRect(-40, -40, W + 80, 670);
+      text(c, r.first ? '出發前，選一張加持' : r.boss ? '頭目倒下！喘口氣，選一張加持' : '休息一下，選一張加持', W / 2, 176, 40, '#ffe45c');
+      r.cards.forEach((k, i) => { const b = root.Boon.BOONS[k], on = r.sel === i && left <= 0, x = W / 2 + (i - (n - 1) / 2) * 300, y = on ? 224 : 236; box(c, x - 134, y - 4, 268, 308, 24, on ? '#ffe45c' : '#4a3a8c'); box(c, x - 129, y + 1, 258, 298, 20, '#1b1140'); c.globalAlpha = left > 0 ? .6 : 1; emoji(c, b.icon, x, y + 66, 76); text(c, b.name, x, y + 142, 40, on ? '#ffe45c' : '#fff'); text(c, b.tag, x, y + 180, 20, '#9f93d8'); b.lines.forEach((s, j) => text(c, s, x, y + 218 + j * 32, 25, '#d8d2ff')); if (!this.pads) text(c, `${i + 1}`, x - 104, y + 30, 26, '#9f93d8'); c.globalAlpha = 1; });
+      text(c, left > 0 ? `手放鬆，${Math.ceil(left)} 秒後可以選` : `${this.pads ? '指著牌，往下劈或扣扳機' : '按 1、2、3，或用滑鼠點'}　${Math.ceil(REST.wait - r.t)}`, W / 2, 580, 30, left > 0 ? '#7df9ff' : '#fff');
     }
   }
   Object.assign(root.Kit, { Edge, BladeGame, Slice, Samurai, Tower, ZONE, NEAR, STANCE });

@@ -18,6 +18,7 @@
       Object.assign(this, { id, picks: true, phase: 'pick', sel: max(0, this.list.indexOf(q[id])), auto: 16, lean: 0, L: null, ready: null, flow: 0, rush: 0, down: 0, safe: 0, hold: 0, site: q[id + '@'] || null, chain: 0, chainT: -9, acc: 0, wind: [0, 0, 0], best: 0 });
     }
     get place() { return this.list[this.sel]; }
+    way(z) { const c = this.cut; return c && z < c.end ? c.at(z) : this.L.tk(z); } // 正在騎的那條路：主路，或捷徑
     // 畫面那邊把地形蓋好後設 L 和 ready；選好了但還沒蓋完就等一下
     tick(dt, input) {
       this.pads = input.pads; if (this.phase === 'run' && this.hold <= 0) return super.tick(dt, input);
@@ -71,9 +72,16 @@
       const L = this.L, s = L.s, z = 12, t = L.tk(z), kind = this.id === 'board' ? (s.road === 1 || (s.road === 3 && s.snow !== undefined) ? 'snow' : 'skate') : this.id; this.kind = kind; const P = this.P = GEAR[kind];
       this.stairs = (s.marks || []).filter((m) => m.k === 'steps'); this.kicks = (s.marks || []).filter((m) => m.k === 'kick'); this.goal = min(L.end - 170, s.goal || 1e9, z + (PACE[this.id][0] + PACE[this.id][1] * max(0, t[1] - L.tk(z + 1200)[1]) / 1200) * TIME * .88); this.z0 = z; this.coins = this.lay(); this.seenZ = z; this.stat = { dist: 0, tricks: 0, best: 0, top: 0, air: 0 }; this.paid = 0; this.si = 0;
       const h = L.h(t[0], z) + P.hc - .1, yaw = this.road(z); this.b = { x: t[0], y: h, z, vx: sin(yaw) * 5, vy: 0, vz: cos(yaw) * 5, yaw, pit: 0, rol: 0, wy: 0, wp: 0, c: [0, 0], on: [1, 1], gy: [0, 0], air: 0, d: 0, lat: 0, slip: 0, load: 1, tuck: 0, sw: 1, n: [0, 1, 0], spin: 0, turns: 0 }; this.land = null; this.idle(.016);
-      this.clk = 0; this.tape = new root.Ghost.Tape(this.snapshot()); this.ghost = this.place === 'geo' ? null : root.Ghost.load(this.id, this.place, this.goal); // 真實地點不做幽靈
+      this.cut = null; this.clk = 0; this.tape = new root.Ghost.Tape(this.snapshot()); this.ghost = this.place === 'geo' ? null : root.Ghost.load(this.id, this.place, this.goal); // 真實地點不做幽靈
     }
-    road(z) { const a = this.L.tk(z - 2), b = this.L.tk(z + 2); return atan2(b[0] - a[0], 4); } // 路往哪個方向
+    road(z) { const a = this.way(z - 2), b = this.way(z + 2); return atan2(b[0] - a[0], 4); } // 路往哪個方向
+    // 切進捷徑沒有；掉進斷口、半路摔了都要回到入口重來，所以失敗一定比走主路慢
+    fork() {
+      const c = this.L.s.cut, b = this.b; if (!c) return; if (b.z > c.end) { this.cut = null; return; } const t = this.L.tk(b.z), main = abs(b.x - t[0]) - t[2]; if (this.cut) { if (main < 0 && c.off(b.x, b.z) > 4) this.cut = null; else if (b.y - this.P.hc < c.at(b.z)[1] - 2.5) this.crash('掉下去了'); return; }
+      if (b.z > c.z && main > 6 && b.y - this.P.hc < c.at(b.z)[1] - 6) return this.crash('掉下去了'); // 不然從谷底騎過去比主路還快
+      if (c.off(b.x, b.z) > .5 || main < 1 || main < 8 && this.in * sign(c.at(b.z)[0] - t[0]) < .15) return; // 剛離開主路時手要往那邊斜才算，過彎滑出去的不算；離很遠了人還在土脊上就一定是
+      this.cut = c; const q = root.Who.get('wild', {}); if (!q.cut) { q.cut = 1; root.Who.set('wild', q); this.pop('發現近路！', W / 2, 250, GOLD, 64); S.good(); this.rumbleAll(200, .7, 260); }
+    }
     stair(z) { for (const m of this.stairs) if (z >= m.z && z < m.end) return m; return null; }
     // 輪子正下方的有效高度：石階是一階一階的，剛過的那個階沿會撐著輪子，所以下樓梯是一頓一頓的
     ground(x, z, r) {
@@ -108,13 +116,13 @@
     }
     ride(dt, input) {
       const b = this.b; this.gust(dt); this.safe = max(0, this.safe - dt); this.rush = max(0, this.rush - dt); if (this.down > 0) return this.tumble(dt);
-      this.steer(dt, input); this.sub(dt, (h) => this.phys(h)); if (this.down > 0) return; this.touchSolids(); this.pick(); this.voice(dt, input);
+      this.steer(dt, input); this.sub(dt, (h) => this.phys(h)); if (this.down > 0) return; this.touchSolids(); this.fork(); this.pick(); this.voice(dt, input);
       const v = this.v = hypot(b.vx, b.vz), t = this.L.tk(b.z); this.stat.top = max(this.stat.top, v); const far = floor((b.z - this.z0) / 2); if (far > this.paid) { this.score += far - this.paid; this.paid = far; } if (b.y < t[1] - 34 || abs(b.x - t[0]) > 95) return this.crash('墜落'); if (b.z > this.goal) this.finish('抵達終點', 100 + ceil5(this.time * 6));
       if (v < 1.2 && b.air < .1) { if ((this.stuck = (this.stuck || 0) + dt) > 1.6) { this.stuck = 0; this.reset(); } } else this.stuck = 0;
     }
     // 手 → 想轉多少：彎道自己會帶一點，手往旁邊斜就多轉一點。側向力受抓地力限制，太快就是轉不過去
     steer(dt, input) {
-      const b = this.b, P = this.P, L = this.L, v = max(3, hypot(b.vx, b.vz)), dir = atan2(b.vx, b.vz), st = this.in = input.steer, look = clamp(v * .5, 4, 17), t = L.tk(b.z + look), rd = this.road(b.z + look), e = L.edge(b.x, b.z), lost = sm(.4, -2.5, e);
+      const b = this.b, P = this.P, L = this.L, v = max(3, hypot(b.vx, b.vz)), dir = atan2(b.vx, b.vz), st = this.in = input.steer, look = clamp(v * .5, 4, 17), t = this.way(b.z + look), rd = this.road(b.z + look), c = L.s.cut, m = L.tk(b.z), e = c && !this.cut && c.off(b.x, b.z) < 8 ? min(L.edge(b.x, b.z), m[2] - abs(b.x - m[0])) : L.edge(b.x, b.z), /* 沒要走捷徑的人滑到岔口，照樣幫忙拉回主路 */ lost = sm(.4, -2.5, e);
       const aim = atan2(t[0] - b.x, look), want = rd + wrap(aim - rd) * lerp(.22, .75, lost), help = lerp(P.follow, 1, lost) * (1 - .62 * abs(st)), g = clamp(this.load || G0, 5, 24), top = .96 * (this.mu || 1) * g;
       const lat = clamp(wrap(want - dir) * v * v / look * 1.7 * help, -top * .8, top * .8) + st * top * .92; this.latW = clamp(lat, -top, top); this.kap = clamp(this.latW / (v * v), -tan(.6) / (P.a + P.b), tan(.6) / (P.a + P.b));
       this.tilt = input.tilt || 0; this.hold_ = !!input.boost; b.tuck += ((this.hold_ ? 1 : 0) - b.tuck) * (1 - exp(-dt * 7)); if (input.squat) b.tuck = max(b.tuck, .8);
@@ -185,13 +193,16 @@
     // 金幣：直線、弧線，跳台上方有一道拋物線
     lay() {
       const L = this.L, o = [], R = root.Terrain ? root.Terrain.rng((L.s.seed || 1) + 5) : Math.random; for (const m of this.kicks) { const t = L.tk(m.end - 1), a = this.road(m.end), up = atan2(m.h * 1.15, m.end - m.z) - .14, v = 15, y0 = L.h(t[0], m.end - 1) + 1.1; for (let i = 0; i < 6; i++) { const q = .12 + i * .16, d = v * cos(up) * q; o.push({ x: t[0] + sin(a) * d, y: y0 + v * sin(up) * q - G0 / 2 * q * q, z: m.end - 1 + cos(a) * d }); } }
-      for (let z = 70; z < this.goal - 40; z += 42 + R() * 46) { if (this.kicks.some((m) => z > m.z - 26 && z < m.end + 30)) continue; const e = (R() - .5) * 1.3, w = (R() - .5) * .7; for (let i = 0; i < 6; i++) { const q = z + i * 3, t = L.tk(q), x = t[0] + (e + w * sin(i * .7)) * max(.6, t[2] - .7); o.push({ x, y: L.h(x, q) + .95, z: q }); } } return o.sort((p, q) => p.z - q.z);
+      for (let z = 70; z < this.goal - 40; z += 42 + R() * 46) { if (this.kicks.some((m) => z > m.z - 26 && z < m.end + 30)) continue; const e = (R() - .5) * 1.3, w = (R() - .5) * .7; for (let i = 0; i < 6; i++) { const q = z + i * 3, t = L.tk(q), x = t[0] + (e + w * sin(i * .7)) * max(.6, t[2] - .7); o.push({ x, y: L.h(x, q) + .95, z: q }); } }
+      // 捷徑的線索：一排金幣照著主路走，最後一枚偏到岔口裡；斷口上方也有一道，看得出要跳
+      const c = L.s.cut; if (c) { const at = ([x], z, up = .95) => o.push({ x, y: L.h(x, z) + up, z }); for (let i = o.length; i--;) if (o[i].z > c.z - 28 && o[i].z < c.z + 24) o.splice(i, 1); for (let i = 0; i < 5; i++) at(L.tk(c.z - 20 + i * 4), c.z - 20 + i * 4); at(c.at(c.z + 15), c.z + 15); const [g0, g1] = c.gap, y0 = c.at(g0 - 1)[1] + 1.1; for (let i = 0; i < 4; i++) { const k = i / 3, z = g0 - 1 + k * (g1 - g0 + 1); o.push({ x: c.at(z)[0], y: y0 + 4 * k * (1 - k) * .9 - k * 1.3, z }); } }
+      return o.sort((p, q) => p.z - q.z);
     }
     pick() { const b = this.b; for (const o of this.coins) { if (o.z > b.z + 3) break; if (o.got || o.z < b.z - 3) continue; if (hypot(o.x - b.x, (o.y - b.y) * .8, o.z - b.z) < 1.35) { o.got = this.t; this.score += 8; this.flow = min(1, this.flow + .022); this.tone_ = this.t - (this.coinT || -9) < .5 ? min(9, (this.tone_ || 0) + 1) : 0; this.coinT = this.t; S.tone(880 * 2 ** (this.tone_ / 12), .09, { type: 'triangle', vol: .26 }); this.haptic(HP.pick()); this.onCoin([o.x, o.y, o.z]); } } }
     crash(why, p) { if (this.down > 0 || this.done) return; const b = this.b; this.fail(why); this.down = 1.5; this.boom = { x: b.x, y: b.y, z: b.z, vx: b.vx * .62 + rand(-1, 1), vy: max(b.vy * .2, 0) + 2.6 + this.v * .07, vz: b.vz * .62, a: 0, w: 5 + this.v * .25, yaw: b.yaw }; if (p) { this.boom.vx *= -.25; this.boom.vz *= -.25; } S.thud(); this.onCrash([b.x, b.y - .4, b.z], this.v || 0); }
     // 摔出去：身體滾，撞地彈一下；然後回到路上
     tumble(dt) { const o = this.boom; this.down -= dt; for (let i = 0; i < 4; i++) { const h = dt / 4; o.vy -= G0 * h; o.x += o.vx * h; o.y += o.vy * h; o.z += o.vz * h; o.a += o.w * h; const g = this.L.h(o.x, o.z) + .35; if (o.y < g) { o.y = g; if (o.vy < -2) { S.thud(); this.haptic(HP.dull()); } o.vy = abs(o.vy) * .32; const k = exp(-h * 5); o.vx *= k; o.vz *= k; o.w *= k; } } if (this.down <= 0) this.reset(); }
-    reset() { const b = this.b, L = this.L, P = this.P, z = clamp((this.boom ? this.boom.z : b.z) - 2, 8, this.goal), m = this.stair(z), z1 = m ? m.end + 1 : z, t = L.tk(z1), yaw = this.road(z1); this.boom = null; this.down = 0; this.safe = 1.8; Object.assign(b, { x: t[0], z: z1, y: L.h(t[0], z1) + P.hc, vx: sin(yaw) * 8, vy: -1, vz: cos(yaw) * 8, yaw, pit: this.pitchOf(yaw, this.slope(t[0], z1)), rol: 0, wy: 0, wp: 0, c: [0, 0], air: 0, slip: 0, lat: 0 }); this.spinOff(); this.wantPop = -9; }
+    reset() { const b = this.b, L = this.L, P = this.P, z = this.cut ? this.cut.z - 2 : clamp((this.boom ? this.boom.z : b.z) - 2, 8, this.goal), m = this.stair(z), z1 = m ? m.end + 1 : z, t = L.tk(z1); this.cut = null; const yaw = this.road(z1); this.boom = null; this.down = 0; this.safe = 1.8; Object.assign(b, { x: t[0], z: z1, y: L.h(t[0], z1) + P.hc, vx: sin(yaw) * 8, vy: -1, vz: cos(yaw) * 8, yaw, pit: this.pitchOf(yaw, this.slope(t[0], z1)), rol: 0, wy: 0, wp: 0, c: [0, 0], air: 0, slip: 0, lat: 0 }); this.spinOff(); this.wantPop = -9; }
     // 聲音和手把：路面、風、引擎都照速度和載重變
     voice(dt, input) {
       const b = this.b, v = this.v || 0, on = b.air < .06, r = clamp(v / 22, 0, 1.3), st = this.stair(b.z), g = clamp(b.slip, 0, 1); this.air(hypot(b.vx, b.vy, b.vz), b.air > .1 ? 1.25 : 1); this.bite = (this.bite || 0) + dt * (6 + v * .9) * (st ? 1.25 : 1); const tick = this.bite % 1 < .5 ? 1 : 0;

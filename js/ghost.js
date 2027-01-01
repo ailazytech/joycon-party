@@ -2,7 +2,7 @@
 // 存在獨立的 localStorage 項目，不放進玩家存檔：那裡是整包一起寫，存不下會連進度都存不進去
 (function (root) {
   'use strict';
-  const HZ = 10, LAND = 1, N = 7, { PI, round, min, floor } = Math, wrap = (a) => a - 2 * PI * round(a / (2 * PI)); // LAND：改了 js/places.js 的路線或地形就加 1，舊的幽靈作廢
+  const HZ = 10, LAND = 2, N = 7, { PI, round, min, floor } = Math, wrap = (a) => a - 2 * PI * round(a / (2 * PI)); // LAND：改了 js/places.js 的路線或地形就加 1，舊的幽靈作廢
   const key = (id, place, who = root.Who.kit.profiles.current.id) => `ghost.${who}.${id}.${place}`, ver = (goal) => `${LAND}:${round(goal)}`;
   // 一筆是 [x, y, z, yaw, pit, rol, c]；c 是避震壓了多少
   const mix = (a, b, k) => a.map((v, i) => v + (i > 2 && i < 6 ? wrap(b[i] - v) : b[i] - v) * k);

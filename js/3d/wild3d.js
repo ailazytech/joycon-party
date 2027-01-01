@@ -140,6 +140,7 @@
       else { const r = this.vehicle(ride, A, S); const P = kind === 'mtb' ? this.mtbPose(r, A, v, t) : kind === 'moto' ? this.motoPose(r, A, v, t) : stance({ m: b.sw, c: A.c, tk: A.tk, lean: A.lean, turn: A.turn, grab: A.grab, lag: A.lag, t, v, deck: kind === 'snow' ? .046 : .168, half: kind === 'snow' ? .26 : .24 }); this.body = rider(ride, P, S); this.kick_up(dt, F, v, r); }
       this.haunt(dt, cam);
       for (const o of this.coins) { if (o.z < b.z - 6) continue; if (o.z > b.z + 95) break; if (!o.got) G.draw('xCoin', mat(o.x, o.y + sin(t * 3 + o.z) * .05, o.z, 0, t * 2.8 + o.z * .5, 0, 1), { glow: 1 }); } if (this.phase !== 'pick') this.endArch(); this.streaks(dt, v);
+      { const q = L.s.cut, z = q && q.z + 1; if (q && abs(z - b.z) < 120) { const m = L.tk(z), x = m[0] + m[2] + .7, y = L.h(x, z), top = [x + .75, y + 2.5, z]; K.bone([x, y - .3, z], top, .05, { tint: [.16, .09, .05] }); G.draw('lantern', mat(top[0], top[1] - .3, z, 0, .4, sin(t * 1.4) * .06 - .3, .62), { tint: [1, .12, .05], glow: 1.4 }); } } // 捷徑入口：一盞歪掉的燈籠
       if (this.rush > 0) { const w = kind === 'snow' ? .14 : .1; for (const e of [-1, 1]) this.sg.trail('r' + e, at(F, e * w, .05, -.55), at(F, e * (w + .05), .3, -.62), t, LG, 1.5, .34); G.light(at(F, 0, .6, -.8), at(F, 0, .7, -.8), [5, 2.6, .6], 6, 0, .3); } else { this.sg.trails['r-1'] = []; this.sg.trails.r1 = []; }
     }
     // 自己的幽靈：最佳那一趟現在在哪裡。太靠近你或鏡頭就淡掉，免得擋路；摔倒那一段也藏起來

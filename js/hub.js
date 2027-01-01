@@ -28,7 +28,7 @@
       const worn = h('div', 'grid three', ...Object.entries(P.SLOTS).map(([k, s]) => { const g = P.get(save, k); if (!g) return h('div', 'item', h('i', '', '❔'), h('b', '', `還沒有${s.n}`), h('small', '', '玩攤位、爬塔會掉')); const b = up(g); b.dataset.k = 'up' + g.id; return card(g, b); }));
       const bag = save.gear.filter((g) => save.equip[g.slot] !== g.id).sort((a, b) => b.r - a.r || P.gearVal(b) - P.gearVal(a)), weak = P.weaker(save), cost = P.bagCost(save);
       return [h('p', '', `⚔️ 攻擊 ${st.atk}　❤ 體力 ${st.hp}　💥 暴擊 ${st.crit}%　金幣 +${st.coin}%　經驗 +${st.xp}%　寶運 +${st.luck}%　吸血 ${st.steal}%`), worn,
-        h('div', 'row', btn('全部換上最強', act(() => P.equipBest(save)), !save.gear.length), btn(`賣掉較弱的（${weak.length} 件）`, act(() => { note = `賣了 ${P.sell(save, weak)} 金幣`; }), !weak.length), btn(`買福袋 💰${cost}`, act(() => { const g = P.buyBag(save); if (!g) return false; note = `福袋開出：${P.RARITY[g.r].n}・${g.name}`; }), save.coins < cost)),
+        h('div', 'row', btn('全部換上最強', act(() => P.equipBest(save)), !save.gear.length), btn(`賣掉較弱的（${weak.length} 件）`, act(() => { note = `賣了 ${P.sell(save, weak)} 金幣`; }), !weak.length), btn(`買福袋 💰${cost}`, act(() => { const g = P.buyBag(save); if (!g) return false; note = `福袋開出：${P.RARITY[g.r].n}・${g.name}`; }), save.coins < cost), h('small', '', save.dry >= P.PITY - 1 ? '下一件必出史詩以上' : `再 ${P.PITY - save.dry} 件內必出史詩以上（寶箱、任務、福袋都算）`)),
         h('div', 'grid bag', ...bag.map((g) => card(g, btn(P.better(save, g) ? '↑ 換上' : '換上', act(() => { save.equip[g.slot] = g.id; })), btn(`賣 💰${P.price(g)}`, act(() => { P.sell(save, [g.id]); })))))];
     },
     shop() {

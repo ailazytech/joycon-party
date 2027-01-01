@@ -20,7 +20,7 @@ button:hover,button:focus-visible{border-color:#ffe45c;outline:none}.primary{bac
 .stall.sel{border-color:#ffe45c;box-shadow:0 0 2.4cqw rgba(255,180,60,.55)}
 .stall i{font-style:normal;font-size:3.6cqw;line-height:1.2}.stall b{font-size:1.7cqw}.stall em{font-style:normal;color:#7df9ff}.stall small{font-size:1.2cqw;font-weight:400;line-height:1.5;color:#dcd2f2}
 .pad{background:rgba(20,10,50,.85);border-radius:1cqw;padding:.6cqw 1.2cqw}#last{color:#ffe45c}#msg{color:#ffb8a0;min-height:1.6em}
-#score{font-size:4.6cqw;font-weight:900;color:#ffe45c;margin:0 1cqw}#stars{font-size:3cqw}#best{font-size:1.6cqw}#result{gap:1cqw}
+#score{font-size:4.6cqw;font-weight:900;color:#ffe45c;margin:0 1cqw}#stars{font-size:3cqw}#best{font-size:1.6cqw}#near{color:#ffb52e;font-size:1.8cqw;font-weight:900}#near:empty{display:none}#result{gap:1cqw}
 .xp{display:inline-block;width:11cqw;height:1.1cqw;border-radius:1cqw;background:#0b0520;overflow:hidden;vertical-align:middle}.xp i{display:block;height:100%;background:linear-gradient(90deg,#7df9ff,#5cffb0)}#rxp{width:30cqw}#hero{display:flex;gap:1.1cqw;align-items:center}#hero b{color:#ffe45c}
 .stall:first-child{background:linear-gradient(135deg,#5a1f3a,#2a1854)}
 #panel{background:rgba(14,7,38,.92);justify-content:flex-start;padding:1.6cqw 2.5cqw;gap:.8cqw}#pnote{color:#ffe45c;min-height:1.5em}#pbody{flex:1;min-height:0;width:100%;overflow-y:auto;display:flex;flex-direction:column;gap:1cqw;padding:.4cqw}
@@ -66,7 +66,7 @@ textarea{width:100%;height:90px;font:inherit;background:#0e0726;color:#fff;borde
   <div id="lab" class="screen"></div>
   <div id="panel" class="screen"><div id="ptabs" class="row"><button data-tab="gear">裝備</button><button data-tab="shop">造型商店</button><button data-tab="cups">獎盃</button><button data-tab="quest">任務</button><span id="pcoins" class="pad"></span><button class="home">回大廳（B）</button></div><p id="pnote" role="status"></p><div id="pbody"></div></div>
   <div id="pause" class="screen"><h2 id="pwhy">暫停</h2><div class="row"><button id="resume" class="primary">繼續</button><button id="pfeel">手感設定</button><button data-log>存紀錄</button><button class="home">回大廳（B）</button></div><p>長按手把的＋／－，隨時都能直接回大廳</p></div>
-  <div id="result" class="screen"><h2 id="oname"></h2><div class="row"><span id="stars"></span><span id="score"></span><span id="best"></span></div><div class="row" style="font-size:1.8cqw"><b id="rlv"></b><span class="xp" id="rxp"><i></i></span><span id="gain"></span></div><div id="loot" class="row"></div><div id="news"></div><p id="next"></p><div class="row"><button id="requip">換上最強裝備</button><button id="again" class="primary">再玩一次（A）</button><button data-log>存紀錄</button><button class="home">回大廳（B）</button></div></div>
+  <div id="result" class="screen"><h2 id="oname"></h2><div class="row"><span id="stars"></span><span id="score"></span><span id="best"></span></div><p id="near"></p><div class="row" style="font-size:1.8cqw"><b id="rlv"></b><span class="xp" id="rxp"><i></i></span><span id="gain"></span></div><div id="loot" class="row"></div><div id="news"></div><p id="next"></p><div class="row"><button id="requip">換上最強裝備</button><button id="again" class="primary">再玩一次（A）</button><button data-log>存紀錄</button><button class="home">回大廳（B）</button></div></div>
 </div>
 <dialog id="how">
   <h2 style="font-size:24px">連接手把</h2>

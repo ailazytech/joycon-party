@@ -190,7 +190,7 @@
       if (e.type === 'nav') Hub.move($('pause'), e.dir || e.dy); else if (e.type === 'confirm' && $('pause').contains(document.activeElement)) document.activeElement.click(); else if (e.type === 'confirm' || e.type === 'menu') resume(); else if (e.type === 'back') home();
     } else if (screen === 'ready') { if (e.type === 'back' || e.type === 'menu') home();
     } else if (screen === 'result' && performance.now() - over > 1000) { // 避免遊戲剛結束時誤按
-      if (e.type === 'nav') Hub.move($('result'), e.dir || e.dy); else if (e.type === 'confirm') { if ($('result').contains(document.activeElement)) document.activeElement.click(); else start(id); } else if (e.type === 'back') home();
+      if (e.type === 'nav') Hub.move($('result'), e.dir || e.dy); else if (e.type === 'confirm') { if ($('result').contains(document.activeElement)) document.activeElement.click(); else start(id, true); } else if (e.type === 'back') home();
     }
   }
   const ARROW = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
@@ -230,10 +230,11 @@
   function choose(i) { sel = (i + ids.length) % ids.length; [...$('stalls').children].forEach((el, n) => el.classList.toggle('sel', n === sel)); drawSpot(); S.tick(); }
   // 選到的攤位：大字說明
   function drawSpot() { const g = Games[ids[sel]], hi = store.get(ids[sel]); $('sicon').textContent = g.icon; $('sname').textContent = g.name; $('stag').textContent = `${g.move}　${hi ? `最高 ${hi} 分` : '還沒玩過'}`; $('show').textContent = using() ? how(g) : '鍵盤：' + g.keys; if (!still.matches) $('spot').animate([{ opacity: .3, transform: 'translateY(.5cqw)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' }); }
-  function begin() { count = 3; $('rname').textContent = `${Games[id].icon} ${Games[id].name}`; $('rhow').textContent = using() ? how(Games[id]) : '鍵盤：' + Games[id].keys; $('count').textContent = 3; beat(); S.tick(); document.activeElement.blur(); show('ready'); }
+  function begin(sec = 3) { count = sec; $('rname').textContent = `${Games[id].icon} ${Games[id].name}`; $('rhow').textContent = using() ? how(Games[id]) : '鍵盤：' + Games[id].keys; $('count').textContent = Math.ceil(sec); beat(); S.tick(); document.activeElement.blur(); show('ready'); }
   // 離開一款遊戲：地形、材質這些大塊的顯存還給系統；馬上要再玩同一種就留著
   function leave(next) { if (game && game.free) game.free(); if (!next && window.Wild3) Wild3.Keep.clear(); }
-  function start(k) { if (!Gfx.ready) { if (Gfx.failed) noGfx(); else { msg('3D 場景載入中，好了就開始…'); Gfx.next = k; } return; } leave(Games[k].land); id = k; sel = ids.indexOf(k); game = Games[id].make(Hub.context()); game.buttons = !!Games[id].buttons; pads.forEach((p) => { p.steps = 0; if (p.leg) p.leg.mode = Games[id].pedal ? 'pedal' : 'stand'; }); game.rumble = (f, a, ms) => active && active.rumble(f, a, ms); game.haptic = (s, k) => active && active.haptic(s, k); game.hapticAll = (s, k) => list().forEach((p) => p.haptic(s, k)); game.hum = (...a) => active && active.hum(...a); game.rumbleAll = (f, a, ms) => list().forEach((p) => p.rumble(f, a, ms)); game.rumbleString = (f, a, ms) => stringPad && stringPad.rumble(f, a, ms); game.dual = list().length > 1; game.recenter = recenter; Log.add('game', { id, dual: game.dual }); game.advice = using() ? how(Games[id]) : '鍵盤：' + Games[id].keys; if (game.picks) play(); else begin(); }
+  // quick：同一攤再玩一次，倒數縮短；綁腿和踩踏的要先站穩坐好，照樣數 3 拍
+  function start(k, quick) { if (!Gfx.ready) { if (Gfx.failed) noGfx(); else { msg('3D 場景載入中，好了就開始…'); Gfx.next = k; } return; } leave(Games[k].land); id = k; sel = ids.indexOf(k); game = Games[id].make(Hub.context()); game.buttons = !!Games[id].buttons; pads.forEach((p) => { p.steps = 0; if (p.leg) p.leg.mode = Games[id].pedal ? 'pedal' : 'stand'; }); game.rumble = (f, a, ms) => active && active.rumble(f, a, ms); game.haptic = (s, k) => active && active.haptic(s, k); game.hapticAll = (s, k) => list().forEach((p) => p.haptic(s, k)); game.hum = (...a) => active && active.hum(...a); game.rumbleAll = (f, a, ms) => list().forEach((p) => p.rumble(f, a, ms)); game.rumbleString = (f, a, ms) => stringPad && stringPad.rumble(f, a, ms); game.dual = list().length > 1; game.recenter = recenter; Log.add('game', { id, dual: game.dual }); game.advice = using() ? how(Games[id]) : '鍵盤：' + Games[id].keys; if (game.picks) play(); else begin(quick && !legPad() && !Games[id].pedal ? 1.5 : 3); }
   function play() { recenter(); input.takeCrank(); keys.clear(); spaceAt = 0; document.activeElement.blur(); show('play'); } // 自己有選場景畫面的（picks）不用先倒數
   const beat = () => { if (!still.matches) $('count').animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(.94)', opacity: 1, offset: .6 }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' }); };
   function resume() { if (game) begin(); }
@@ -246,7 +247,8 @@
     const old = store.get(id), s = game.score; over = performance.now(); Log.add('end', { id, score: s }); if (s > old) store.set(id, s);
     $('oname').textContent = `${Games[id].icon} ${Games[id].name}`; tally(s); $('best').textContent = s > old ? '🎉 新紀錄！' : `最高紀錄 ${old} 分`; if (game.note) $('best').textContent += '　' + game.note;
     S.end(); if (active) active.rumble(200, .7, 300);
-    const run = { id, score: s, par: Games[id].par, kills: game.kills || 0, steps: Math.max(0, ...used().map((p) => p.steps || 0)) }; if (Games[id].tower) Object.assign(run, { floors: game.floors, top: game.top, chests: game.chests });
+    const run = { id, score: s, par: Games[id].par, kills: game.kills || 0, steps: Math.max(0, ...used().map((p) => p.steps || 0)) }; if (Games[id].tower) Object.assign(run, { floors: game.floors, top: game.top, chests: game.chests, foe: game.hp <= 0 ? { f: game.f, k: game.e.hp / game.e.max } : null });
+    $('near').textContent = Progress.nearMiss(run, old);
     leave(true); game = null; document.activeElement.blur(); Hub.result(run); show('result'); buildStalls();
   }
   function buildStalls() {
@@ -273,7 +275,7 @@
   function tuneTick(dt) { if (tune === 'off' || screen === 'cal' || screen === 'lab') return Music.stop(); const inGame = game && (screen === 'play' || screen === 'ready' || screen === 'pause'); Music.play(inGame ? id : 'lobby'); Music.tick(dt, screen === 'play' ? heatOf(game) : inGame ? 0 : .3); }
   $('go').onclick = () => { S.unlock(); start(ids[sel]); }; $('more').onclick = () => { S.tick(); const open = $('lset').hidden; $('lset').hidden = !open; $('more').setAttribute('aria-expanded', open); };
   $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-  $('resume').onclick = resume; $('again').onclick = () => start(id); $('quit').onmousedown = (e) => e.stopPropagation(); document.querySelectorAll('.home').forEach((b) => { b.onclick = home; });
+  $('resume').onclick = resume; $('again').onclick = () => start(id, true); $('quit').onmousedown = (e) => e.stopPropagation(); document.querySelectorAll('.home').forEach((b) => { b.onclick = home; });
 
   // ── 動作實驗室、身分 ──
   let lab = null;

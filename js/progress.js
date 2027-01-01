@@ -29,7 +29,7 @@
     { id: 'plays', n: '玩完 3 場', k: 'plays', need: 3 }, { id: 'kinds', n: '玩 3 種不同攤位', k: 'kinds', need: 3 }, { id: 'steps', n: '原地跑 200 步', k: 'steps', need: 200 },
     { id: 'kills', n: '打倒 10 隻怪', k: 'kills', need: 10 }, { id: 'stars', n: '累積 5 顆星', k: 'stars', need: 5 }, { id: 'floors', n: '在百鬼塔打過 3 層', k: 'floors', need: 3 }];
 
-  const fresh = () => ({ v: 1, xp: 0, coins: 0, gear: [], equip: {}, nextId: 1, skins: ['basic'], skin: 'basic', trails: ['blue'], trail: 'blue', trophies: {}, floor: 0, quest: null, stats: { plays: 0, star3: 0, kills: 0, steps: 0, bestRarity: -1, games: {} } });
+  const fresh = () => ({ v: 1, xp: 0, coins: 0, gear: [], equip: {}, nextId: 1, skins: ['basic'], skin: 'basic', trails: ['blue'], trail: 'blue', trophies: {}, floor: 0, dry: 0, quest: null, stats: { plays: 0, star3: 0, kills: 0, steps: 0, bestRarity: -1, games: {} } });
   function load(text) { // 壞掉的存檔回到新檔，缺欄位就補預設
     try { const o = JSON.parse(text); if (!o || o.v !== 1) return fresh(); const f = fresh(); return { ...f, ...o, stats: { ...f.stats, ...o.stats } }; } catch { return fresh(); }
   }
@@ -42,8 +42,9 @@
     r.crit = Math.min(60, r.crit); r.atk = Math.round(r.atk); r.hp = Math.round(r.hp); r.crit = Math.round(r.crit);
     r.power = Math.round(r.atk * 5 * (1 + r.crit / 100) + r.hp * 0.8); return r;
   }
+  const PITY = 30; // 保底：最多連續 29 件低於史詩，第 30 件至少史詩。s.dry＝已經連續幾件沒出
   function roll(s, ilvl, min = 0, rng = Math.random) {
-    const luck = 1 + stats(s).luck / 100, u = rng() / luck; let r = u < .012 ? 4 : u < .06 ? 3 : u < .2 ? 2 : u < .5 ? 1 : 0; r = Math.max(min, r);
+    const luck = 1 + stats(s).luck / 100, u = rng() / luck; let r = u < .012 ? 4 : u < .06 ? 3 : u < .2 ? 2 : u < .5 ? 1 : 0; r = Math.max(min, r); if (s.dry >= PITY - 1) r = Math.max(3, r); s.dry = r >= 3 ? 0 : s.dry + 1;
     const slot = Object.keys(SLOTS)[Math.floor(rng() * 3)], S = SLOTS[slot], [icon, name] = S.items[Math.floor(rng() * S.items.length)];
     const grow = slot === 'charm' ? 1 + ilvl * 0.03 : 1 + ilvl * 0.16, g = { id: s.nextId++, slot, icon, name, r, ilvl, plus: 0, val: Math.round(S.base * grow * RARITY[r].m * (0.9 + rng() * 0.2) * 10) / 10 };
     if (r >= 1) { g.extra = Object.keys(EXTRA)[Math.floor(rng() * 4)]; g.ev = Math.round((g.extra === 'steal' ? 1.5 : 5) * r * (0.8 + rng() * 0.4)); }
@@ -68,7 +69,16 @@
     if (!s.quest || s.quest.day !== day) { let h = [...day].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); const pool = [...QUESTS], list = []; while (list.length < 3) { h = (h * 1103515245 + 12345) >>> 0; list.push(pool.splice((h >>> 8) % pool.length, 1)[0].id); } s.quest = { day, list, done: [], n: { plays: 0, steps: 0, kills: 0, stars: 0, floors: 0 }, kinds: [] }; }
     const q = s.quest; return q.list.map((id) => { const d = QUESTS.find((x) => x.id === id), have = d.k === 'kinds' ? q.kinds.length : q.n[d.k]; return { ...d, have: Math.min(have, d.need), done: q.done.includes(id) }; });
   }
-  const starsOf = (score, par) => (score >= par * 1.5 ? 3 : score >= par ? 2 : score >= par * 0.45 ? 1 : 0);
+  const STARS = [.45, 1, 1.5]; // 一、二、三顆星各要 par 的幾倍
+  const starsOf = (score, par) => STARS.filter((k) => score >= par * k).length;
+  const nextStar = (score, par) => { const n = starsOf(score, par); return n < 3 ? { n: n + 1, at: par * STARS[n] } : null; };
+  // 結算的「就差一點」：只講真的差距，離目標 15% 以內才提，挑最接近的一個。old＝這場之前的最高分；run.foe＝倒下時那隻妖怪 { f 第幾層, k 剩幾成血 }
+  function nearMiss(run, old) {
+    if (run.score > old) return ''; // 破紀錄就只慶祝
+    if (run.foe && run.foe.k <= .25) return `第 ${run.foe.f} 層的妖怪只剩 ${Math.ceil(run.foe.k * 100)}% 血`;
+    const star = run.floors === undefined && nextStar(run.score, run.par), goals = [{ at: old, say: (d) => `離最高紀錄只差 ${d} 分` }]; if (star) goals.push({ at: star.at, say: (d) => `再 ${d} 分就 ${star.n} 顆星` }); // 百鬼塔的星等看層數，不看分數
+    const best = goals.map((g) => ({ ...g, d: Math.ceil(g.at - run.score) })).filter((g) => g.d > 0 && g.d <= g.at * .15).sort((a, b) => a.d - b.d)[0]; return best ? best.say(best.d) : '';
+  }
 
   // 一場結束：run = { id, score, par, steps, kills, floors, top, chests:[{ilvl,min}] }
   function reward(s, run, day, total, rng = Math.random) {
@@ -91,6 +101,6 @@
   const enemy = (f) => { const boss = f % 5 === 0; return { boss, hp: Math.round((120 + 45 * (f - 1) + 5 * (f - 1) ** 2) * (boss ? 1.8 : 1)), atk: Math.round((22 + 7 * (f - 1) + .25 * (f - 1) ** 2) * (boss ? 1.3 : 1)) }; };
   const startFloor = (s) => Math.floor(s.floor / 5) * 5 + 1; // 從最近的頭目樓層之後開始
 
-  const api = { RARITY, SLOTS, EXTRA, SKINS, TRAILS, fresh, load, level, stats, roll, gearVal, get, price, upCost, better, equipBest, sell, weaker, upgrade, buy, bagCost, buyBag, look, quests, reward, trophies, enemy, startFloor, starsOf };
+  const api = { RARITY, SLOTS, EXTRA, SKINS, TRAILS, fresh, load, level, stats, roll, gearVal, get, price, upCost, better, equipBest, sell, weaker, upgrade, buy, bagCost, buyBag, look, quests, reward, trophies, enemy, startFloor, starsOf, nextStar, nearMiss, PITY };
   if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
 })(typeof window !== 'undefined' ? window : globalThis);

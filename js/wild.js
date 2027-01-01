@@ -71,6 +71,7 @@
       const L = this.L, s = L.s, z = 12, t = L.tk(z), kind = this.id === 'board' ? (s.road === 1 || (s.road === 3 && s.snow !== undefined) ? 'snow' : 'skate') : this.id; this.kind = kind; const P = this.P = GEAR[kind];
       this.stairs = (s.marks || []).filter((m) => m.k === 'steps'); this.kicks = (s.marks || []).filter((m) => m.k === 'kick'); this.goal = min(L.end - 170, s.goal || 1e9, z + (PACE[this.id][0] + PACE[this.id][1] * max(0, t[1] - L.tk(z + 1200)[1]) / 1200) * TIME * .88); this.z0 = z; this.coins = this.lay(); this.seenZ = z; this.stat = { dist: 0, tricks: 0, best: 0, top: 0, air: 0 }; this.paid = 0; this.si = 0;
       const h = L.h(t[0], z) + P.hc - .1, yaw = this.road(z); this.b = { x: t[0], y: h, z, vx: sin(yaw) * 5, vy: 0, vz: cos(yaw) * 5, yaw, pit: 0, rol: 0, wy: 0, wp: 0, c: [0, 0], on: [1, 1], gy: [0, 0], air: 0, d: 0, lat: 0, slip: 0, load: 1, tuck: 0, sw: 1, n: [0, 1, 0], spin: 0, turns: 0 }; this.land = null; this.idle(.016);
+      this.clk = 0; this.tape = new root.Ghost.Tape(this.snapshot()); this.ghost = this.place === 'geo' ? null : root.Ghost.load(this.id, this.place, this.goal); // 真實地點不做幽靈
     }
     road(z) { const a = this.L.tk(z - 2), b = this.L.tk(z + 2); return atan2(b[0] - a[0], 4); } // 路往哪個方向
     stair(z) { for (const m of this.stairs) if (z >= m.z && z < m.end) return m; return null; }
@@ -97,7 +98,15 @@
     spun(k, p) { this.twirl = { k, left: PI * (p > .55 ? 2 : 1), p }; this.blow(p * .8, null, { dir: [k, 0], buzz: HP.knock, stop: 0 }); S.whoosh(.3 + p * .7, k * .3); }
     idle(dt) { const b = this.b, P = this.P; b.y = this.L.h(b.x, b.z) + P.hc - .11; b.pit = this.pitchOf(b.yaw, this.slope(b.x, b.z)); b.gy = [this.L.h(b.x + sin(b.yaw) * P.a, b.z + cos(b.yaw) * P.a), this.L.h(b.x - sin(b.yaw) * P.b, b.z - cos(b.yaw) * P.b)]; }
     pitchOf(yaw, n) { return -atan2(n[0] * sin(yaw) + n[2] * cos(yaw), n[1]); }
-    update(dt, input) {
+    snapshot() { const b = this.b; return [b.x, b.y, b.z, b.yaw, b.pit, b.rol, b.air > 0 ? 0 : clamp((max(0, b.c[0]) + max(0, b.c[1])) / 2, 0, .5)]; }
+    update(dt, input) { this.clk += dt; this.ride(dt, input); if (!this.done) this.tape.add(this.clk, this.snapshot()); }
+    // 抵達終點：比最佳快就換成新的幽靈
+    finish(s, p) {
+      if (this.done) return; super.finish(s, p); const b = this.b, T = this.clk - (b.z - this.goal) / max(1, b.vz), g = this.ghost, tape = this.tape, now = this.snapshot(); tape.add(this.clk, now); { const q = tape.n / 10 - this.clk; tape.put([b.x + b.vx * q, b.y, b.z + b.vz * q, ...now.slice(3)]); } // 照速度補一筆，終點後面也內插得到
+      this.note = `${T.toFixed(1)} 秒`; if (this.place === 'geo') return; const d = g && g.T - T; if (g && d <= 0) { this.note += `，比最佳慢 ${(-d).toFixed(1)} 秒`; return; }
+      if (!root.Ghost.save(this.id, this.place, this.goal, T, tape.d)) { this.note += '，瀏覽器空間不夠，幽靈沒有存'; return; } this.note += g ? `，最佳時間！快了 ${d.toFixed(1)} 秒` : '，下次有幽靈陪你跑'; this.pop(g ? `最佳時間！快了 ${d.toFixed(1)} 秒` : `${T.toFixed(1)} 秒，下次有幽靈陪你跑`, W / 2, 360, MINT, 40);
+    }
+    ride(dt, input) {
       const b = this.b; this.gust(dt); this.safe = max(0, this.safe - dt); this.rush = max(0, this.rush - dt); if (this.down > 0) return this.tumble(dt);
       this.steer(dt, input); this.sub(dt, (h) => this.phys(h)); if (this.down > 0) return; this.touchSolids(); this.pick(); this.voice(dt, input);
       const v = this.v = hypot(b.vx, b.vz), t = this.L.tk(b.z); this.stat.top = max(this.stat.top, v); const far = floor((b.z - this.z0) / 2); if (far > this.paid) { this.score += far - this.paid; this.paid = far; } if (b.y < t[1] - 34 || abs(b.x - t[0]) > 95) return this.crash('墜落'); if (b.z > this.goal) this.finish('抵達終點', 100 + ceil5(this.time * 6));
@@ -192,6 +201,7 @@
     }
     hud(c) {
       super.hud(c); const b = this.b; if (!b || this.phase === 'pick') return; this.gauge(c, (this.v || 0) * 3.6, 'km/h'); const k = clamp((b.z - this.z0) / (this.goal - this.z0), 0, 1); box(c, W - 26, 190, 8, 380, 4, 'rgba(6,10,20,.45)'); box(c, W - 26, 190, 8, max(8, 380 * k), 4, MINT); text(c, '🏁', W - 22, 590, 24); text(c, `${round(b.y - this.P.hc)} m`, W - 40, 690, 26, CYAN, 'right');
+      if (this.ghost && root.Ghost.on && this.hold <= 0 && !this.done) { const d = this.ghost.when(b.z) - this.clk, s = abs(d).toFixed(1); text(c, s === '0.0' ? '和最佳同速' : d > 0 ? `領先 ${s} 秒` : `落後 ${s} 秒`, W / 2, 118, 34, s === '0.0' ? '#fff' : d > 0 ? MINT : '#ffb52e'); }
       if (b.air > .5) text(c, `滯空 ${b.air.toFixed(1)}`, W / 2, 560, 30, CYAN); if (this.t < 26 && this.hold <= 0 && this.time > this.total - 9) text(c, this.hint(), W / 2, 190, 32, GOLD);
     }
     hint() { const p = this.pads, late = this.time < this.total - 4.5; return this.id === 'board' ? (late ? (p ? '空中往上、往下揮翻跟斗，左右揮轉體' : '空中 ↑ ↓ 翻跟斗、← → 轉體') : p ? '左右斜轉彎，按住扳機蹲低、放開起跳' : '← → 轉彎，按住 Shift 蹲低、放開起跳') : this.id === 'mtb' ? (late ? (p ? '往上揮跳起來，空中再揮就翻一圈' : 'W 跳，空中 ↑ ↓ 翻跟斗') : p ? '左右斜轉彎，扳機煞車甩尾' : '← → 轉彎，Shift 煞車甩尾') : late ? (p ? '往上揮跳起來，進彎先放油門' : 'W 跳，進彎先放開 Shift') : p ? '按住扳機催油門，左右斜轉彎' : '按住 Shift 催油門，← → 轉彎'; }

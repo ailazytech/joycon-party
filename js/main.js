@@ -241,15 +241,15 @@
   const beat = () => { if (!still.matches) $('count').animate([{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'scale(.94)', opacity: 1, offset: .6 }, { transform: 'scale(1)' }], { duration: 320, easing: 'ease-out' }); };
   function resume() { if (game) begin(); }
   function pause(why) { if (screen !== 'play' && screen !== 'ready') return; $('pwhy').textContent = why; show('pause'); }
-  function home() { if (game && game.floors) return finish(); // 中途離開百鬼塔，已經拿到的照給
+  function home() { if (game && game.floors) return finish(true); // 中途離開百鬼塔，已經拿到的照給
     leave(); game = null; Hub.bar(); show('lobby'); choose(sel); drawPads(); }
   // 分數從 0 跳上去
   function tally(s) { const t0 = performance.now(), step = () => { const k = still.matches ? 1 : Math.min(1, (performance.now() - t0) / 700); $('score').textContent = `${Math.round(s * (1 - (1 - k) ** 3))} 分`; if (k < 1 && over === at) requestAnimationFrame(step); }, at = over; step(); }
-  function finish() {
+  function finish(quit) { // quit：從選單或按鈕中途離開百鬼塔
     const old = store.get(id), s = game.score; over = performance.now(); Log.add('end', { id, score: s, ...game.used }); if (s > old) store.set(id, s);
     $('oname').textContent = `${Games[id].icon} ${Games[id].name}`; tally(s); $('best').textContent = s > old ? '🎉 新紀錄！' : `最高紀錄 ${old} 分`; if (game.note) $('best').textContent += '　' + game.note;
     S.end(); if (active) active.rumble(200, .7, 300);
-    const run = { id, score: s, par: Games[id].par, kills: game.kills || 0, steps: Math.max(0, ...used().map((p) => p.steps || 0)) }; if (Games[id].tower) Object.assign(run, { floors: game.floors, top: game.top, chests: game.chests, foe: game.hp <= 0 ? { f: game.f, k: game.e.hp / game.e.max } : null });
+    const run = { id, score: s, par: Games[id].par, kills: game.kills || 0, steps: Math.max(0, ...used().map((p) => p.steps || 0)) }; if (Games[id].tower) Object.assign(run, { floors: game.floors, top: game.top, chests: game.chests, bosses: game.bosses, end: game.hp <= 0 ? 'dead' : quit ? 'quit' : game.banked ? 'bank' : 'time', foe: game.hp <= 0 ? { f: game.f, k: game.e.hp / game.e.max } : null });
     $('near').textContent = Progress.nearMiss(run, old);
     leave(true); game = null; document.activeElement.blur(); Hub.result(run); show('result'); buildStalls();
   }

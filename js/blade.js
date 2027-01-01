@@ -143,9 +143,9 @@
   const STANCE = { grace: .4, stiff: .9, counter: 2, bite: .15, low: .35, full: 3 }, SIDES = ['left', 'right', 'up', 'down']; // grace：剛換架勢那一下砍錯不罰
   const ZONE = { left: [-.52, 1.38], right: [.52, 1.38], up: [0, 1.8], down: [0, .86] }, REACH = 15; // 四面的位置；刀離它 15 度內算碰到
   const MOB = ['👻', '🦝', '🐍', '🕷️', '🧟', '🦂', '🐗', '🦇', '👺', '🤡'], BOSS = ['👹', '🐲', '🦖', '🐙', '💀'];
-  const REST = { every: 2, lock: 3, boss: 8, first: 1, wait: 25 }; // 每打倒幾隻選一次加持；停幾秒才能選（一般、頭目後、出發前）；多久沒選就自動選中間
+  const REST = { every: 2, lock: 3, boss: 8, first: 1, fork: 1.5, wait: 25 }; // 每打倒幾隻選一次加持；停幾秒才能選（一般、頭目後、出發前、下塔或繼續）；多久沒選就自動選
   class Tower extends BladeGame {
-    constructor(ctx) { super(180); this.st = { ...ctx.stats }; this.own = []; this.since = 0; this.riposte = -9; this.swift = false; this.burn = null; this.begun = 0; this.hp = this.st.hp; this.f = ctx.floor; this.first = ctx.floor; this.floors = 0; this.kills = 0; this.chests = []; this.meter = 0; this.cool = 0; this.lag = this.hp; this.read = 0; this.clangs = 0; this.stiff = 0; this.used = { ult: 0, heal: 0 }; this.next(); this.dead = .01; this.pause(true); }
+    constructor(ctx) { super(180); this.st = { ...ctx.stats }; this.own = []; this.since = 0; this.bosses = 0; this.banked = false; this.riposte = -9; this.swift = false; this.burn = null; this.begun = 0; this.hp = this.st.hp; this.f = ctx.floor; this.first = ctx.floor; this.floors = 0; this.kills = 0; this.chests = []; this.meter = 0; this.cool = 0; this.lag = this.hp; this.read = 0; this.clangs = 0; this.stiff = 0; this.used = { ult: 0, heal: 0 }; this.next(); this.dead = .01; this.pause(true); }
     get top() { return this.floors ? this.f - 1 : 0; }
     has(k) { return this.own.includes(k); }
     get need() { return this.has('haste') ? .7 : 1; } // 集多少氣才能放必殺、喝珍奶
@@ -153,26 +153,32 @@
 
     // ── 選加持：這段時間 dead 保持大於 0，所以砍不到、他也不會出招 ──
     pause(first) { const boss = !first && this.e.boss; this.since = 0; this.sels = {}; this.rest = { cards: root.Boon.draw(this.own, { hp: this.hp / this.st.hp, first }), t: 0, lock: first ? REST.first : boss ? REST.boss : REST.lock, first, boss, sel: 1 }; if (!first) S.good(); }
+    // 頭目後選完加持，再選下塔或繼續。兩邊的結果都直接寫在牌上
+    fork() {
+      const say = (q) => [`金幣經驗 +${q.k * 100}%`, `多 ${q.mins.length} 個寶箱`], now = P.bank(this.bosses), then = P.bank(this.bosses + 1);
+      this.sels = {}; this.rest = { fork: true, t: 0, lock: REST.fork, sel: 0, cards: [{ icon: '🏠', name: '下塔', lines: ['現在平安結束', ...say(now)] }, { icon: '⛩️', name: '繼續', lines: [`打過第 ${Math.ceil(this.f / 5) * 5} 層`, ...say(then), '倒下就沒有'] }] };
+    }
     resting(dt, input) {
       const r = this.rest; this.time += dt; this.guard = false; this.dodge = 0; r.t += dt; // tick() 剛扣掉的時間補回來
-      for (const h of input.hands || []) if ((!h.pad || h.pad.motion.speed < 90) && Math.abs(h.d.y) < .8) { const a = Math.atan2(h.d.x, h.d.z) * DEG, k = a < -10 ? 0 : a > 10 ? 2 : 1; if (this.sels[h.hand] !== k) { this.sels[h.hand] = k; r.sel = k; } } // 揮的時候不換，劈下去手會歪
-      this.swords(input.hands); if (this.rest && r.t >= REST.wait) this.take(Math.min(1, r.cards.length - 1));
+      for (const h of input.hands || []) if ((!h.pad || h.pad.motion.speed < 90) && Math.abs(h.d.y) < .8) { const a = Math.atan2(h.d.x, h.d.z) * DEG, n = r.cards.length, k = n > 2 ? (a < -10 ? 0 : a > 10 ? 2 : 1) : n < 2 ? 0 : Math.abs(a) < 4 ? this.sels[h.hand] ?? r.sel : +(a > 0); if (this.sels[h.hand] !== k) { this.sels[h.hand] = k; r.sel = k; } } // 揮的時候不換，劈下去手會歪
+      this.swords(input.hands); if (this.rest === r && r.t >= REST.wait) this.take(r.fork ? 0 : Math.min(1, r.cards.length - 1)); // 沒選：加持拿中間那張，下塔或繼續就平安下塔
     }
     take(i) {
-      const r = this.rest, k = r.cards[i]; if (r.t < r.lock || !k) return; const b = root.Boon.BOONS[k], st = this.st;
+      const r = this.rest, k = r.cards[i]; if (r.t < r.lock || !k) return; if (r.fork) { this.rest = null; this.dials = {}; S.good(); this.rumbleAll(220, .6, 160); if (i) this.next(); else { this.banked = true; this.time = 0; } return; }
+      const b = root.Boon.BOONS[k], st = this.st;
       if (k === 'snack') this.hp = Math.min(st.hp, this.hp + Math.ceil(st.hp * .4)); else this.own.push(k); if (k === 'haste') { st.hp = Math.round(st.hp * .8); this.hp = Math.min(this.hp, st.hp); }
-      this.rest = null; this.dials = {}; if (r.first) this.begun = this.t; this.pop(`${b.icon} ${b.name}`, W / 2, 330, '#ffe45c', 60); S.end(); this.rumbleAll(220, .6, 160); this.next();
+      this.rest = null; this.dials = {}; if (r.first) this.begun = this.t; this.pop(`${b.icon} ${b.name}`, W / 2, 330, '#ffe45c', 60); S.end(); this.rumbleAll(220, .6, 160); if (r.boss) this.fork(); else this.next();
     }
     next() { const e = P.enemy(this.f); this.e = { ...e, max: e.hp, s: e.boss ? BOSS[(this.f / 5 - 1) % BOSS.length] : MOB[(this.f - 1) % MOB.length], hurt: 0, stun: 0, in: 0 }; this.stance(); this.tele = null; this.wait = rand(2.2, 3.2); this.dead = 0; if (e.boss) { this.pop('頭目出現！', W / 2, 260, '#ff4f6d', 70); S.bad(); this.rumbleAll(70, 1, 500); } }
     stance() { const e = this.e, d = SIDES.filter((k) => !e.gaps || !e.gaps.includes(k) || e.stun > 0).sort(() => Math.random() - .5); e.gaps = d.slice(0, e.stun > 0 ? 2 : 1); this.set = this.t; }
     touch(b, t, end, steps) {
-      const s = b.s; if (!s || s.done) return; if (this.rest) { if (b.pad && b.speed > 300 && s.v0[1] < -.62) { s.done = true; this.take(this.sels[b.hand] ?? 1); } return; } // 往下劈＝選
+      const s = b.s; if (!s || s.done) return; if (this.rest) { if (b.pad && b.speed > 300 && s.v0[1] < -.62) { s.done = true; this.take(this.sels[b.hand] ?? this.rest.sel); } return; } // 往下劈＝選
       const near = (k) => b.off(...ZONE[k], NEAR, steps) < REACH;
       if (!s.skip) s.skip = SIDES.filter((k) => b.off(...ZONE[k], NEAR, 0, s.from) < REACH); else s.skip = s.skip.filter(near); // 起手時刀本來就擺在那一面，不算砍到
       if (b.speed < 240 || b.back()) return; const k = SIDES.find((q) => !s.skip.includes(q) && near(q)); if (k) { s.done = true; this.strike(k, this.force(b, b.speed), b); }
     }
     event(ev) {
-      if (this.rest) { if (ev.type === 'hit' && !ev.from) this.take(ev.lane + 1); else if (ev.type === 'trigger' || ev.type === 'heal' && ev.from) this.take(this.sels[ev.from ? ev.from.hand : 'R'] ?? 1); return; } // 鍵盤 1、2、3 送來的是 hit；手把按 A 也算確定
+      if (this.rest) { if (ev.type === 'hit' && !ev.from) this.take(ev.lane + 1); else if (ev.type === 'trigger' || ev.type === 'heal' && ev.from) this.take(this.sels[ev.from ? ev.from.hand : 'R'] ?? this.rest.sel); return; } // 鍵盤 1、2、3 送來的是 hit；手把按 A 也算確定
       if (ev.type === 'heal') this.heal(); else if (ev.type === 'swing' && !ev.from) this.strike(ev.dir, ev.power, null); // 鍵盤
     }
     // 集滿的氣二選一：放必殺，或喝珍奶回血。回傳有沒有喝到
@@ -197,11 +203,11 @@
       if (e.hp <= 0) this.kill(); else this.stance();
     }
     kill() {
-      const e = this.e; this.dead = .01; this.burn = null; this.since++; this.floors++; this.kills++; this.score += 50 + this.f * 5; this.tele = null; this.hp = Math.min(this.st.hp, this.hp + this.st.hp * .2);
+      const e = this.e; this.dead = .01; this.burn = null; this.since++; if (e.boss) this.bosses++; this.floors++; this.kills++; this.score += 50 + this.f * 5; this.tele = null; this.hp = Math.min(this.st.hp, this.hp + this.st.hp * .2);
       const luck = 1 + this.st.luck / 100; if (e.boss || Math.random() < .35 * luck) { this.chests.push({ ilvl: this.f, min: e.boss ? 2 : 0 }); this.pop(e.boss ? '🎁 頭目寶箱！' : '🎁 掉寶了！', W / 2, 450, '#ffe45c', 50); }
       S.end(); this.rumbleAll(200, .8, 250); this.f++;
     }
-    hurt(d) { this.hp -= d; this.combo = 0; this.shake = 24; this.flash = .3; this.pop(`−${d}`, W / 2, 560, '#ff6b6b', 60); S.bad(); this.rumbleAll(70, 1, 300); if (this.hp <= 0) { this.hp = 0; this.over = 1.6; this.pop('倒下了…寶物都還在', W / 2, 330, '#ff9d6b', 56); } }
+    hurt(d) { this.hp -= d; this.combo = 0; this.shake = 24; this.flash = .3; this.pop(`−${d}`, W / 2, 560, '#ff6b6b', 60); S.bad(); this.rumbleAll(70, 1, 300); if (this.hp <= 0) { this.hp = 0; this.over = 1.6; this.pop(this.bosses ? '倒下了…寶物還在，下塔獎勵沒了' : '倒下了…寶物都還在', W / 2, 330, '#ff9d6b', this.bosses ? 48 : 56); } }
     update(dt, input) {
       if (this.over) { this.over -= dt; if (this.over <= 0) this.time = 0; this.over = Math.max(.001, this.over); return; }
       this.cool -= dt; this.flash = Math.max(0, (this.flash || 0) - dt); this.lag += (this.hp - this.lag) * dt * 4;
@@ -224,14 +230,15 @@
       bar(c, 40, 640, 420, 36, this.lag / this.st.hp, '#ffb3b3'); if (this.hp > 0) box(c, 43, 643, Math.max(30, 414 * this.hp / this.st.hp), 30, 15, this.hp / this.st.hp < .3 ? '#ff3c5a' : '#5cffb0'); text(c, `❤ ${Math.ceil(this.hp)}／${this.st.hp}`, 250, 658, 24);
       bar(c, W - 460, 640, 420, 36, Math.min(1, this.meter / this.need), this.ready ? '#ffe45c' : '#c78bff'); text(c, !this.ready ? '集氣' : (this.pads ? '扳機＋揮砍＝必殺' : 'Shift＋砍＝必殺') + (this.hp < this.st.hp ? (this.pads ? '　A／→＝回血' : '　H＝回血') : ''), W - 250, 658, 22); text(c, `第 ${this.dead && this.floors ? this.f - 1 : this.f} 層　⚔️${this.st.atk}　🎁${this.chests.length}`, W / 2, 658, 28, '#ffe45c');
       this.own.forEach((k, i) => root.Kit.emoji(c, root.Boon.BOONS[k].icon, 62 + i * 46, 610, 34));
+      if (this.bosses && !this.rest) { const q = P.bank(this.bosses); text(c, `平安下塔 +${q.k * 100}%　🎁${q.mins.length}`, W - 250, 612, 22, '#ffe45c'); }
       if (this.flash) { c.fillStyle = `rgba(255,30,60,${this.flash})`; c.fillRect(-40, -40, W + 80, H + 80); }
       if (this.rest) this.deck(c);
     }
-    deck(c) { // 三張加持牌
+    deck(c) { // 三張加持牌，或下塔／繼續兩張
       const { box, emoji } = root.Kit, r = this.rest, left = r.lock - r.t, n = r.cards.length; c.fillStyle = 'rgba(8,4,24,.55)'; c.fillRect(-40, -40, W + 80, 670);
-      text(c, r.first ? '出發前，選一張加持' : r.boss ? '頭目倒下！喘口氣，選一張加持' : '休息一下，選一張加持', W / 2, 176, 40, '#ffe45c');
-      r.cards.forEach((k, i) => { const b = root.Boon.BOONS[k], on = r.sel === i && left <= 0, x = W / 2 + (i - (n - 1) / 2) * 300, y = on ? 224 : 236; box(c, x - 134, y - 4, 268, 308, 24, on ? '#ffe45c' : '#4a3a8c'); box(c, x - 129, y + 1, 258, 298, 20, '#1b1140'); c.globalAlpha = left > 0 ? .6 : 1; emoji(c, b.icon, x, y + 66, 76); text(c, b.name, x, y + 142, 40, on ? '#ffe45c' : '#fff'); text(c, b.tag, x, y + 180, 20, '#9f93d8'); b.lines.forEach((s, j) => text(c, s, x, y + 218 + j * 32, 25, '#d8d2ff')); if (!this.pads) text(c, `${i + 1}`, x - 104, y + 30, 26, '#9f93d8'); c.globalAlpha = 1; });
-      text(c, left > 0 ? `手放鬆，${Math.ceil(left)} 秒後可以選` : `${this.pads ? '指著牌，往下劈或扣扳機' : '按 1、2、3，或用滑鼠點'}　${Math.ceil(REST.wait - r.t)}`, W / 2, 580, 30, left > 0 ? '#7df9ff' : '#fff');
+      text(c, r.fork ? '要帶著獎勵下塔，還是繼續？' : r.first ? '出發前，選一張加持' : r.boss ? '頭目倒下！喘口氣，選一張加持' : '休息一下，選一張加持', W / 2, 176, 40, '#ffe45c');
+      r.cards.forEach((k, i) => { const b = root.Boon.BOONS[k] || k, on = r.sel === i && left <= 0, x = W / 2 + (i - (n - 1) / 2) * 300, y = on ? 224 : 236; box(c, x - 134, y - 4, 268, 308, 24, on ? '#ffe45c' : '#4a3a8c'); box(c, x - 129, y + 1, 258, 298, 20, '#1b1140'); c.globalAlpha = left > 0 ? .6 : 1; emoji(c, b.icon, x, y + 66, 76); text(c, b.name, x, y + 142, 40, on ? '#ffe45c' : '#fff'); if (b.tag) text(c, b.tag, x, y + 180, 20, '#9f93d8'); b.lines.forEach((s, j) => text(c, s, x, y + (b.tag ? 218 + j * 32 : 180 + j * 29), 25, '#d8d2ff')); if (!this.pads) text(c, `${i + 1}`, x - 104, y + 30, 26, '#9f93d8'); c.globalAlpha = 1; });
+      text(c, left > 0 ? `手放鬆，${Math.ceil(left)} 秒後可以選` : `${r.fork ? '時間到也算平安下塔。' : ''}${this.pads ? '指著牌，往下劈或扣扳機' : r.fork ? '按 1、2，或用滑鼠點' : '按 1、2、3，或用滑鼠點'}　${Math.ceil(REST.wait - r.t)}`, W / 2, 580, 30, left > 0 ? '#7df9ff' : '#fff');
     }
   }
   Object.assign(root.Kit, { Edge, BladeGame, Slice, Samurai, Tower, ZONE, NEAR, STANCE });

@@ -80,13 +80,16 @@
     const best = goals.map((g) => ({ ...g, d: Math.ceil(g.at - run.score) })).filter((g) => g.d > 0 && g.d <= g.at * .15).sort((a, b) => a.d - b.d)[0]; return best ? best.say(best.d) : '';
   }
 
-  // 一場結束：run = { id, score, par, steps, kills, floors, top, chests:[{ilvl,min}] }
+  // 下塔獎勵：這一趟打過 n 位頭目，平安下塔（自己選的，或時間到）多拿的。k 金幣經驗多幾成、mins 每個寶箱最低的稀有度
+  const BANK = [{ k: 0, mins: [] }, { k: 1, mins: [2] }, { k: 1.25, mins: [2, 2] }, { k: 1.5, mins: [3, 2, 2] }], bank = (n) => BANK[Math.min(n, BANK.length - 1)];
+
+  // 一場結束：run = { id, score, par, steps, kills, floors, top, chests:[{ilvl,min}], bosses, end }；end：bank 自己下塔、time 時間到、dead 倒下、quit 中途離開
   function reward(s, run, day, total, rng = Math.random) {
-    const st = stats(s), before = st.lv, tower = run.floors !== undefined, stars = tower ? Math.min(3, run.floors ? 1 + Math.floor(run.floors / 3) : 0) : starsOf(run.score, run.par), rate = Math.min(2.2, run.score / (run.par || 1));
+    const st = stats(s), before = st.lv, tower = run.floors !== undefined, stars = tower ? Math.min(3, run.floors ? 1 + Math.floor(run.floors / 3) : 0) : starsOf(run.score, run.par), rate = Math.min(2.2, run.score / (run.par || 1)), prize = bank(run.bosses || 0), safe = run.end === 'bank' || run.end === 'time', extra = safe ? prize : BANK[0];
     let xp = tower ? 10 + run.floors * (14 + run.top * 1.6) : 6 + 38 * rate, coins = tower ? run.floors * (9 + run.top * 1.2) : 34 * rate;
-    xp = Math.round(xp * (1 + st.xp / 100)); coins = Math.round(coins * (1 + st.coin / 100)); s.xp += xp; s.coins += coins;
+    xp = Math.round(xp * (1 + st.xp / 100) * (1 + extra.k)); coins = Math.round(coins * (1 + st.coin / 100) * (1 + extra.k)); s.xp += xp; s.coins += coins;
     if (tower) s.floor = Math.max(s.floor, run.top);
-    const ilvl = Math.max(st.lv, Math.round(s.floor * .8)), chests = tower ? run.chests : stars >= 3 ? [{ ilvl, min: 1 }] : rng() < stars * .3 ? [{ ilvl, min: 0 }] : [];
+    const ilvl = Math.max(st.lv, Math.round(s.floor * .8)), chests = tower ? [...run.chests, ...extra.mins.map((min) => ({ ilvl: run.top, min }))] : stars >= 3 ? [{ ilvl, min: 1 }] : rng() < stars * .3 ? [{ ilvl, min: 0 }] : [];
     const loot = chests.map((c) => roll(s, c.ilvl, c.min, rng));
     s.stats.plays++; s.stats.kills += run.kills || 0; s.stats.steps += run.steps || 0; s.stats.games[run.id] = (s.stats.games[run.id] || 0) + 1; if (stars === 3) s.stats.star3++;
     quests(s, day); const q = s.quest; q.n.plays++; q.n.steps += run.steps || 0; q.n.kills += run.kills || 0; q.n.stars += stars; q.n.floors += run.floors || 0; if (!q.kinds.includes(run.id)) q.kinds.push(run.id);
@@ -94,6 +97,7 @@
     for (const d of quests(s, day)) if (!d.done && d.have >= d.need) { q.done.push(d.id); s.coins += 80; const g = roll(s, ilvl, 1, rng); loot.push(g); news.push(`📋 任務完成：${d.n}　+80 金幣和寶箱`); }
     if (level(s.xp).lv > before) { const c = 30 * level(s.xp).lv; s.coins += c; news.unshift(`🎉 升到 ${level(s.xp).lv} 級！+${c} 金幣`); }
     for (const t of trophies(s, total)) if (t.have >= t.need && !t.got) { s.trophies[t.id] = day; s.coins += t.c; news.push(`🏆 獎盃：${t.n}　+${t.c} 金幣`); }
+    if (prize.k) news.unshift(safe ? `🏯 平安下塔：金幣、經驗 +${prize.k * 100}%，多 ${prize.mins.length} 個寶箱` : `🏯 ${run.end === 'dead' ? '倒下了' : '中途離開'}，沒拿到下塔獎勵（金幣、經驗 +${prize.k * 100}%，${prize.mins.length} 個寶箱）`);
     while (s.gear.length > 60) { const w = s.gear.filter((g) => s.equip[g.slot] !== g.id && !loot.includes(g)).sort((a, b) => price(a) - price(b))[0]; if (!w) break; sell(s, [w.id]); }
     return { stars, xp, coins, loot, news };
   }
@@ -101,6 +105,6 @@
   const enemy = (f) => { const boss = f % 5 === 0; return { boss, hp: Math.round((120 + 45 * (f - 1) + 5 * (f - 1) ** 2) * (boss ? 1.8 : 1)), atk: Math.round((22 + 7 * (f - 1) + .25 * (f - 1) ** 2) * (boss ? 1.3 : 1)) }; };
   const startFloor = (s) => Math.floor(s.floor / 5) * 5 + 1; // 從最近的頭目樓層之後開始
 
-  const api = { RARITY, SLOTS, EXTRA, SKINS, TRAILS, fresh, load, level, stats, roll, gearVal, get, price, upCost, better, equipBest, sell, weaker, upgrade, buy, bagCost, buyBag, look, quests, reward, trophies, enemy, startFloor, starsOf, nextStar, nearMiss, PITY };
+  const api = { RARITY, SLOTS, EXTRA, SKINS, TRAILS, fresh, load, level, stats, roll, gearVal, get, price, upCost, better, equipBest, sell, weaker, upgrade, buy, bagCost, buyBag, look, quests, reward, trophies, enemy, startFloor, starsOf, nextStar, nearMiss, PITY, bank };
   if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
 })(typeof window !== 'undefined' ? window : globalThis);

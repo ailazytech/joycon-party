@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>MotionKit 範例：切西瓜計數</title>
+<style>body{font:20px/1.7 sans-serif;max-width:640px;margin:40px auto;padding:0 20px}button{font:inherit;padding:6px 18px}#big{font-size:90px;text-align:center}</style>
+<h1>揮一下，切一顆</h1>
+<button id="go">連接手把</button> <button id="teach" disabled>教我一招</button>
+<div id="big">🍉 0</div><p id="say">先在電腦的藍牙設定配對 Joy-Con，再按「連接手把」。</p>
+<script src="../dist/motionkit.js"></script>
+<script>
+  const kit = new MotionKit(), $ = (id) => document.getElementById(id); let n = 0, pad = null;
+  $('go').onclick = () => kit.connect().catch((e) => { $('say').textContent = e.message; });
+  kit.on('connect', (e) => { pad = kit.assign(e.pad, { body: 'rightHand' }); $('teach').disabled = false; $('say').textContent = '可以開始揮了'; });
+  kit.on('swing', (e) => { $('big').textContent = '🍉 ' + ++n; $('say').textContent = `往 ${e.dir} 揮，力道 ${Math.round(e.power * 100)}%`; e.pad.rumble(200, e.power, 80); });
+  // 自己錄的動作：做 5 次，之後做同樣的動作就會收到 gesture
+  $('teach').onclick = () => kit.record(pad, 'special', { label: '必殺技', count: 5, onState: (s, r) => { $('say').textContent = { rest: r.note || '手停穩…', go: '做你的招式！', take: '收到', done: '學會了，再做一次試試' }[s] + `（${r.taken.length}／5）`; } }).catch(() => {});
+  kit.on('gesture', (e) => { if (e.name === 'special') { n += 10; $('big').textContent = '💥 ' + n; } });
+</script></html>

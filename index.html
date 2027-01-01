@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜市體感</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='85' font-size='85'>🏮</text></svg>">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0e0726;color:#fff;font-family:"Microsoft JhengHei UI","PingFang TC",sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;margin:auto;aspect-ratio:16/9;width:min(100vw,177.78vh);container-type:inline-size}
+canvas{width:100%;height:100%;display:block}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;font-size:1.45cqw;text-align:center}
+.screen.on{display:flex}
+#lobby h1{font-size:2.8cqw}#lobby{font-size:1.25cqw}.stall em{font-size:.98cqw;white-space:nowrap}.stall b{font-size:1.5cqw!important}#msg:empty{display:none}.stall i{font-size:3cqw!important}.stall small{font-size:1.02cqw!important;line-height:1.35!important;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}#lobby{padding:4.6cqw 2cqw .8cqw;gap:.8cqw}#result,#pause{background:rgba(14,7,38,.78)}
+h1{font-size:4.6cqw;margin:0;color:#ffe45c;text-shadow:0 0 2cqw #ff5a3c}h2{font-size:3.4cqw;margin:0}p{margin:0}
+button{font:inherit;font-weight:700;color:#fff;background:#3a2468;border:.2cqw solid #7a5ab8;border-radius:1cqw;padding:.7cqw 1.6cqw;cursor:pointer}
+button:hover,button:focus-visible{border-color:#ffe45c;outline:none}.primary{background:#e8405e;border-color:#ff8a9c}
+.row{display:flex;gap:1cqw;align-items:center;justify-content:center;flex-wrap:wrap}#lobby>h1+.row{gap:.5cqw}#lobby>h1+.row button{padding-left:1.05cqw;padding-right:1.05cqw}
+#stalls{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.55cqw;width:100%}
+.stall{display:flex;flex-direction:column;align-items:center;gap:.25cqw;padding:.55cqw .4cqw;background:rgba(42,24,84,.92);border-radius:1.6cqw}
+.stall.sel{border-color:#ffe45c;box-shadow:0 0 2.4cqw rgba(255,180,60,.55)}
+.stall i{font-style:normal;font-size:3.6cqw;line-height:1.2}.stall b{font-size:1.7cqw}.stall em{font-style:normal;color:#7df9ff}.stall small{font-size:1.2cqw;font-weight:400;line-height:1.5;color:#dcd2f2}
+.pad{background:rgba(20,10,50,.85);border-radius:1cqw;padding:.6cqw 1.2cqw}#last{color:#ffe45c}#msg{color:#ffb8a0;min-height:1.6em}
+#score{font-size:4.6cqw;font-weight:900;color:#ffe45c;margin:0 1cqw}#stars{font-size:3cqw}#best{font-size:1.6cqw}#result{gap:1cqw}
+.xp{display:inline-block;width:11cqw;height:1.1cqw;border-radius:1cqw;background:#0b0520;overflow:hidden;vertical-align:middle}.xp i{display:block;height:100%;background:linear-gradient(90deg,#7df9ff,#5cffb0)}#rxp{width:30cqw}#hero{display:flex;gap:1.1cqw;align-items:center}#hero b{color:#ffe45c}
+.stall:first-child{background:linear-gradient(135deg,#5a1f3a,#2a1854)}
+#panel{background:rgba(14,7,38,.92);justify-content:flex-start;padding:1.6cqw 2.5cqw;gap:.8cqw}#pnote{color:#ffe45c;min-height:1.5em}#pbody{flex:1;min-height:0;width:100%;overflow-y:auto;display:flex;flex-direction:column;gap:1cqw;padding:.4cqw}
+.grid{display:grid;gap:.8cqw}.three{grid-template-columns:repeat(3,1fr)}.bag,.cups{grid-template-columns:repeat(6,1fr)}.shop{grid-template-columns:repeat(8,1fr)}
+.item{display:flex;flex-direction:column;align-items:center;gap:.25cqw;padding:.7cqw .5cqw;background:#24154a;border:.2cqw solid #4a3480;border-radius:1cqw;font-size:1.25cqw}.item i{font-style:normal;font-size:2.8cqw;line-height:1.2}.item button{font-size:1.1cqw;padding:.35cqw .8cqw}.item.on{border-color:#ffe45c}.item.dim i{filter:grayscale(1);opacity:.45}.item .doll,.item .trail{width:4.2cqw;height:4.2cqw;border-radius:1.2cqw;font-size:2.6cqw;margin:.4cqw}.item .trail{height:.8cqw;margin:1.4cqw}
+#loot .item{width:14cqw}.drop{animation:drop .5s backwards}@keyframes drop{from{transform:scale(0) rotate(-20deg);opacity:0}}@media (prefers-reduced-motion:reduce){.drop{animation:none}}.up{color:#5cffb0}#news{color:#ffe45c;font-size:1.5cqw;line-height:1.6}#next{color:#7df9ff;font-size:1.6cqw}button:disabled{opacity:.45;cursor:default}[hidden]{display:none!important}#count{font-size:15cqw;font-weight:900;color:#ffe45c;text-shadow:0 0 3cqw #ff5a3c}#cal{background:rgba(14,7,38,.88)}#cicon{font-size:9cqw;line-height:1.1}#cnote{color:#ffb8a0;min-height:1.6em;font-size:1.8cqw}#cbar{position:relative;width:40cqw;height:1.6cqw;border-radius:1cqw;background:#3a2468;visibility:hidden}#cbar i{position:absolute;top:-.6cqw;left:50%;width:2.8cqw;height:2.8cqw;margin-left:-1.4cqw;border-radius:50%;background:#ffe45c}#ready{background:rgba(14,7,38,.78)}
+#setup{background:rgba(14,7,38,.9);gap:1.5cqw;font-size:1.6cqw}#setup .sel{border-color:#ffe45c;background:#6a3a9c}#setup .row>b{min-width:9cqw;text-align:right}#smsg{color:#ffb8a0;min-height:1.5em}#hands{display:flex;gap:2cqw}.hand{width:22cqw;padding:1.2cqw;border:.25cqw dashed #7a5ab8;border-radius:1.6cqw;display:flex;flex-direction:column;gap:.3cqw;background:#24154a}.hand.ok{border-style:solid;border-color:#5cffb0}.hand.hit{background:#8a6a10;border-color:#ffe45c}.hand b{font-size:2.2cqw}.hand i{font-style:normal;font-size:4cqw;line-height:1.2}.hand em{font-style:normal;color:#7df9ff;min-height:1.5em}
+#gl{position:absolute;inset:0}#cv{position:relative}
+#quit{position:absolute;z-index:5;left:1.6cqw;top:1.4cqw;font-size:1.3cqw;padding:.5cqw 1.2cqw;opacity:.85}
+textarea{width:100%;height:90px;font:inherit;background:#0e0726;color:#fff;border:1px solid #7a5ab8;border-radius:8px;padding:8px}dialog{background:#24154a;color:#fff;border:2px solid #7a5ab8;border-radius:16px;max-width:620px;line-height:1.8;font-size:16px}dialog input{font:inherit;background:#0e0726;color:#fff;border:1px solid #7a5ab8;border-radius:8px;padding:5px 10px;width:9em}.hand{cursor:default}dialog::backdrop{background:rgba(0,0,0,.6)}
+/* 大廳：上面狀態列、中間選到的攤位、下面大圖示 */
+#lobby{padding:1.5cqw 2.4cqw 1.1cqw;gap:1cqw;font-size:1.35cqw;justify-content:flex-start;background:linear-gradient(rgba(14,7,38,.6),transparent 22%,transparent 38%,rgba(14,7,38,.82))}
+#ltop{display:flex;align-items:center;gap:1.2cqw;width:100%}#lobby #ltop h1{font-size:2.5cqw;white-space:nowrap}#ltop .row{margin-left:auto;gap:.6cqw;flex-wrap:nowrap}#ltop button{white-space:nowrap;padding:.7cqw 1.1cqw}#ltop #hero{gap:.8cqw;white-space:nowrap}#ltop .xp{width:6cqw}
+#lset{width:100%;gap:.6cqw;padding:.8cqw;background:rgba(20,10,50,.92);border-radius:1.2cqw}#lset button{padding:.55cqw 1.1cqw}
+#lmid{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end}#spot{display:flex;align-items:center;gap:1.8cqw;width:100%;text-align:left;text-shadow:0 .15cqw .8cqw #0e0726}#spot>div{flex:1;min-width:0}#sicon{font-style:normal;font-size:8cqw;line-height:1.1}#sname{font-size:4cqw}#stag{color:#7df9ff;font-size:1.7cqw;font-weight:700}#show{font-size:1.75cqw;line-height:1.5}#go{font-size:2.6cqw;padding:1.1cqw 3.6cqw;border-radius:1.6cqw}
+#stalls .stall{padding:.7cqw .2cqw .6cqw;gap:.1cqw;border-radius:1.3cqw;transition:transform .14s ease-out,border-color .14s,box-shadow .14s}#stalls .stall i{font-size:3.7cqw!important}#stalls .stall b{font-size:1.65cqw!important;white-space:nowrap}#stalls .stall em{font-size:1.2cqw}#stalls .stall.sel{transform:scale(1.07);z-index:1;background:#5a2f86}
+#lfoot{display:flex;align-items:center;justify-content:space-between;gap:1.5cqw;width:100%;font-size:1.3cqw}
+.screen.on{animation:in .2s ease-out}@keyframes in{from{opacity:0}}button{transition:border-color .12s,filter .12s,transform .12s}button:hover:not(:disabled){filter:brightness(1.18)}button:active:not(:disabled){transform:scale(.96)}
+#stage:has(#ready.on) #cv{opacity:.12}#ready{background:radial-gradient(rgba(14,7,38,.86),rgba(14,7,38,.45))}#ready #rname{font-size:4.4cqw}
+@media (prefers-reduced-motion:reduce){.screen.on{animation:none}button,#stalls .stall{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" hidden></canvas>
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <button id="quit" class="home" hidden>⬅ 回大廳</button>
+  <div id="lobby" class="screen">
+    <div id="ltop"><h1>🏮 夜市體感</h1><span id="hero" class="pad"></span><div class="row"><button data-open="gear">裝備</button><button data-open="shop">造型</button><button data-open="cups">獎盃</button><button data-open="quest" id="bquest">任務</button><button id="connect" class="primary">🎮 手把</button><button id="more" aria-expanded="false" aria-controls="lset">⚙ 設定</button></div></div>
+    <div id="lset" class="row" hidden><button id="recal">校正手把</button><button id="feel">手感設定</button><button id="openlab">動作實驗室</button><button id="who">👤</button><button id="help">怎麼連？</button><button id="mute">聲音：開</button><button id="music">配樂：開</button><button id="full">全螢幕</button><button id="gfx">畫質：自動</button><button data-log>存紀錄</button></div>
+    <div id="lmid"><div id="spot"><i id="sicon"></i><div><h2 id="sname"></h2><p id="stag"></p><p id="show"></p></div><button id="go" class="primary">開始</button></div></div>
+    <p id="msg" role="status"></p>
+    <div id="stalls"></div>
+    <div id="lfoot"><div id="pads" class="row"></div><p>手把：搖桿選、A／ZR 開始（左手把 →／ZL）　鍵盤：方向鍵選、Enter 開始</p></div>
+  </div>
+  <div id="setup" class="screen"><h2>手把設定</h2>
+    <div class="row"><b>怎麼玩</b><button data-mode="LR">雙手</button><button data-mode="RG">一手一腿</button><button data-mode="LRG">雙手一腿</button><button data-mode="LRGH">雙手雙腿</button><button data-mode="L">一支左手</button><button data-mode="R">一支右手</button></div>
+    <div class="row" id="griprow"><b>怎麼握</b><button data-grip="up">直握（像拿遙控器）</button><button data-grip="side">橫握（像方向盤）</button></div>
+    <div id="hands"></div><p id="shint"></p>
+    <div class="row"><button id="sconn">連接手把</button><button id="swap">左右對調</button><button id="scal">開始校正</button><button id="sskip">直接玩</button></div><p id="smsg" role="status"></p></div>
+  <div id="ready" class="screen"><h2 id="rname"></h2><p id="rhow" style="font-size:2.2cqw"></p><div id="count"></div><p>先擺好姿勢，倒數結束時的方向就是正中央</p></div>
+  <div id="cal" class="screen"><p id="cstep"></p><div id="cicon"></div><h2 id="ctitle"></h2><p id="chint" style="font-size:2cqw"></p><p id="cnote" role="status"></p><div id="cbar"><i></i></div><div class="row"><button id="cskip">跳過</button><button id="credo">重新校正</button><button data-log>存紀錄</button></div></div>
+  <div id="lab" class="screen"></div>
+  <div id="panel" class="screen"><div id="ptabs" class="row"><button data-tab="gear">裝備</button><button data-tab="shop">造型商店</button><button data-tab="cups">獎盃</button><button data-tab="quest">任務</button><span id="pcoins" class="pad"></span><button class="home">回大廳（B）</button></div><p id="pnote" role="status"></p><div id="pbody"></div></div>
+  <div id="pause" class="screen"><h2 id="pwhy">暫停</h2><div class="row"><button id="resume" class="primary">繼續</button><button id="pfeel">手感設定</button><button data-log>存紀錄</button><button class="home">回大廳（B）</button></div><p>長按手把的＋／－，隨時都能直接回大廳</p></div>
+  <div id="result" class="screen"><h2 id="oname"></h2><div class="row"><span id="stars"></span><span id="score"></span><span id="best"></span></div><div class="row" style="font-size:1.8cqw"><b id="rlv"></b><span class="xp" id="rxp"><i></i></span><span id="gain"></span></div><div id="loot" class="row"></div><div id="news"></div><p id="next"></p><div class="row"><button id="requip">換上最強裝備</button><button id="again" class="primary">再玩一次（A）</button><button data-log>存紀錄</button><button class="home">回大廳（B）</button></div></div>
+</div>
+<dialog id="how">
+  <h2 style="font-size:24px">連接手把</h2>
+  <ol><li>按住手把側邊的小圓鈕（SL、SR 中間；Pro 手把在上緣）約 3 秒，直到燈號來回閃。</li>
+  <li>Windows：「設定 → 藍牙與裝置 → 新增裝置」。Mac：「系統設定 → 藍牙」。選 Joy-Con 或 Pro Controller 連接。</li>
+  <li>回到這裡按「手把設定」，選一支或兩支、哪隻手拿，再按「連接手把」。兩支 Joy-Con 要各連一次。</li>
+  <li>按「開始校正」照畫面做，結果會記住。想重做就按「校正手把」。</li></ol>
+  <p>覺得哪裡怪怪的：按手把的 HOME／截圖鍵（鍵盤 L）標記那一刻，之後按「存紀錄」。</p>
+  <p>要用 Chrome 或 Edge。如果 Steam 開著，請先關掉，免得搶手把。目前不支援 Joy-Con 2（Switch 2）。</p>
+  <p>遊戲中：按下搖桿＝重新置中，＋／－＝暫停，長按＝回大廳。鍵盤：C 置中、Esc 暫停。</p>
+  <p>揮動前請套好腕帶，並確認周圍沒有人和易碎物。綁腿跳躍時請穿鞋、避開濕滑地面，左右各留一步以上的空間。</p>
+  <form method="dialog"><button>知道了</button></form>
+</dialog>
+<dialog id="whodlg">
+  <h2 style="font-size:24px">身分</h2>
+  <p>每個人各有一份校正、錄過的動作、手把設定和遊戲進度。換電腦時先匯出，再到新電腦匯入。</p>
+  <div id="wholist"></div><p id="whonote" role="status" style="color:#5cffb0"></p><input type="file" id="whofile" accept=".json" hidden>
+  <form method="dialog" style="display:flex;gap:12px"><button type="button" id="whonew">新增身分</button><button type="button" id="whoimport">匯入</button><button>關閉</button></form>
+</dialog>
+<dialog id="logdlg">
+  <h2 style="font-size:24px">存紀錄</h2>
+  <p>會存下最近約 10 分鐘的手把感測資料、判定結果和校正值，只存在這台電腦，不會上傳。</p>
+  <textarea id="lognote" aria-label="哪裡怪怪的" placeholder="哪裡怪怪的？例如：往左揮常常沒反應、準心一直往右飄"></textarea>
+  <p id="logdone" role="status" style="color:#5cffb0;overflow-wrap:anywhere"></p>
+  <form method="dialog" style="display:flex;gap:12px"><button type="button" id="logsave">存成檔案</button><button>關閉</button></form>
+</dialog>
+<script src="js/log.js"></script><script src="sdk/i18n.js"></script><script src="sdk/motion.js"></script><script src="sdk/leg.js"></script><script src="sdk/joycon.js"></script><script src="sdk/calibrate.js"></script><script src="sdk/gesture.js"></script><script src="sdk/settings.js"></script><script src="sdk/track.js"></script><script src="sdk/haptics.js"></script><script src="sdk/profile.js"></script><script src="sdk/kit.js"></script><script src="sdk/tuner.js"></script><script src="sdk/lab.js"></script><script src="js/who.js"></script><script src="js/audio.js"></script><script src="js/music.js"></script><script src="js/ride.js"></script><script src="js/games.js"></script><script src="js/progress.js"></script><script src="js/blade.js"></script><script src="js/games2.js"></script><script src="js/games3.js"></script><script src="js/games4.js"></script><script src="js/games5.js"></script><script src="js/games6.js"></script><script src="js/games7.js"></script><script src="js/arcana.js"></script><script src="js/mage.js"></script><script src="js/wild.js"></script><script src="js/wild2.js"></script><script src="js/hunt.js"></script><script src="js/3d/chars.js"></script><script src="js/3d/gear.js"></script><script src="js/3d/models.js"></script><script src="js/3d/shaders.js"></script><script src="js/3d/engine.js"></script><script src="js/3d/mats.js"></script><script src="js/3d/flora.js"></script><script src="js/3d/landgl.js"></script><script src="js/3d/land.js"></script><script src="js/places.js"></script><script src="js/3d/saber3d.js"></script><script src="js/3d/actors.js"></script><script src="js/3d/worlds.js"></script><script src="js/3d/run3d.js"></script><script src="js/3d/shoot3d.js"></script><script src="js/3d/duel3d.js"></script><script src="js/3d/sport3d.js"></script><script src="js/3d/stall3d.js"></script><script src="js/3d/out3d.js"></script><script src="js/3d/play3d.js"></script><script src="js/3d/mage3d.js"></script><script src="js/3d/geo.js"></script><script src="js/3d/wild3d.js"></script><script src="js/3d/hunt3d.js"></script><script src="js/hub.js"></script><script src="js/perf.js"></script><script src="js/main.js"></script>
+</body>
+</html>

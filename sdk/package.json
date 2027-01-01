@@ -1,0 +1,17 @@
+{
+  "name": "motionkit-joycon",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Joy-Con 體感 SDK：瀏覽器直接讀手把，判斷揮、拋、打、出拳、跑、跳、踢、踩踏，也能自己錄動作",
+  "main": "kit.js",
+  "module": "dist/motionkit.mjs",
+  "types": "dist/motionkit.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/motionkit.d.ts",
+      "import": "./dist/motionkit.mjs",
+      "require": "./kit.js"
+    }
+  },
+  "files": ["dist", "*.js", "index.d.ts", "README.md"]
+}
